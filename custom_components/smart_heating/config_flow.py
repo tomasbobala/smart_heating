@@ -29,6 +29,7 @@ from .const import (
     CONF_NOTIFY_BOOST,
     CONF_NOTIFY_COLD_OUTDOOR,
     CONF_NOTIFY_DIAGNOSTICS,
+    CONF_NOTIFY_WEEKLY,
     CONF_MANUAL_ON_OFF,
     CONF_MANUAL_ON_TEMP,
     CONF_NOTIFY_MANUAL,
@@ -179,7 +180,7 @@ def _hub_schema_dict(current: dict) -> dict:
     for key in (
         CONF_NOTIFY_TARIFF, CONF_NOTIFY_FLOOR, CONF_NOTIFY_KRB, CONF_NOTIFY_EMERGENCY,
         CONF_NOTIFY_BOOST, CONF_NOTIFY_COOLING, CONF_NOTIFY_HOLIDAY, CONF_NOTIFY_PREHEAT,
-        CONF_NOTIFY_AC_BACKUP, CONF_NOTIFY_COLD_OUTDOOR, CONF_NOTIFY_DIAGNOSTICS,
+        CONF_NOTIFY_AC_BACKUP, CONF_NOTIFY_COLD_OUTDOOR, CONF_NOTIFY_DIAGNOSTICS, CONF_NOTIFY_WEEKLY,
     ):
         schema_dict[vol.Optional(key, default=current.get(key, True))] = selector.BooleanSelector()
     # rucne prevzatie: notifikacia predvolene vypnuta (nie je to porucha)

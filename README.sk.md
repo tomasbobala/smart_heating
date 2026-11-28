@@ -375,6 +375,11 @@ notifikácia pri vzniku aj vyriešení):
 | Predkúrenie | per zóna | `{zóna}: predkúrenie spustené pred príchodom.` |
 | AC/podlaha záloha | per zóna, len `floor_ac` | `{zóna}: AC nestíha, podlaha zapojená ako dokurovanie.` |
 | Vonkajšia hranica (mráz) | per zóna | `{zóna}: nízka vonkajšia teplota vynútila kúrenie.` |
+| Týždenný report | 1× v nedeľu 20:05 | `Kúrenie: 48,0 kWh (minulý týždeň 52,8 kWh)`, na stupeňodeň a porovnanie, zdroj FVE / batéria / sieť, najdrahšia izba, počet porúch |
+
+Týždenný report sa dá poslať aj kedykoľvek službou `smart_heating.send_weekly_report`
+(napr. na vyskúšanie). Číta hodinové štatistiky meračov energie, rovnako ako panel
+Štatistiky na karte.
 
 Väčšina kategórií posiela **aj** správu o návrate do normálu (napr. "kúrenie obnovené").
 Po reštarte HA je 3-minútové ochranné okno, počas ktorého sa notifikácie neposielajú

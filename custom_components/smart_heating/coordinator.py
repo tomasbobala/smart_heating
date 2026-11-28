@@ -12,13 +12,14 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
+    async_track_time_change,
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import comfort, i18n
+from . import comfort, i18n, weekly
 from .const import (
     CONF_HUMIDITY_ENTITY,
     CONF_NOTIFY_HUMIDITY,
@@ -42,6 +43,8 @@ from .const import (
     CONF_NOTIFY_COLD_OUTDOOR,
     CONF_NOTIFY_COOLING,
     CONF_NOTIFY_DIAGNOSTICS,
+    CONF_NOTIFY_WEEKLY,
+    WEEKLY_REPORT_TIME,
     CONF_PV_PAUSE_MINUTES,
     CONF_MANUAL_MINUTES,
     CONF_MANUAL_ON_OFF,
@@ -226,6 +229,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._standby_store = Store(hass, 1, f"{DOMAIN}.standby.{entry.entry_id}")
         self._standby: dict[str, dict] = {}
         self._standby_at: datetime | None = None
+        # tyzdenny report: pocet novych poruch v aktualnom tyzdni (prezije restart)
+        self._weekly_store = Store(hass, 1, f"{DOMAIN}.weekly.{entry.entry_id}")
+        self._weekly: dict = {"week": None, "faults": {}}
+        self._unsub_weekly = None
 
     @callback
     def async_add_fast_listener(self, update_callback) -> callable:
@@ -267,6 +274,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             self._standby = await self._standby_store.async_load() or {}
         except Exception:  # noqa: BLE001
             self._standby = {}
+        try:
+            self._weekly = await self._weekly_store.async_load() or {"week": None, "faults": {}}
+        except Exception:  # noqa: BLE001
+            self._weekly = {"week": None, "faults": {}}
         self.data = self._compute()
         self._update_config_issues()
         self._track_entities()
@@ -275,6 +286,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         )
         self._unsub_pv_engine = async_track_time_interval(
             self.hass, self._fast_tick, PV_ENGINE_INTERVAL
+        )
+        self._unsub_weekly = async_track_time_change(
+            self.hass, self._weekly_tick, hour=WEEKLY_REPORT_TIME[0], minute=WEEKLY_REPORT_TIME[1], second=0
         )
 
     def _tracked_entity_ids(self) -> list[str]:
@@ -843,7 +857,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         # --- rozpoznanie prechodu do/z Vypnute (pre "posli off len raz, potom hands-off") ---
         rt = self._rt(zone_id)
         prev_raw_mode = rt.get("prev_raw_mode")
-        release_control = mode == MODE_VYPNUTE and prev_raw_mode == MODE_VYPNUTE
+        # prev_raw_mode None = prvy prepocet po starte HA: zona vo Vypnute uz bola
+        # pustena pred restartom - zariadenie (mozno rucne ovladane) nevypiname.
+        release_control = mode == MODE_VYPNUTE and prev_raw_mode in (MODE_VYPNUTE, None)
         rt["prev_raw_mode"] = mode
 
         # --- docasne vypnutie zony (tlacidlo na karte): ako Vypnute, ale integracia
@@ -988,25 +1004,35 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         krb_override = False
         use_krb = self._state_bool(switch_entity_id(zone_id, "reaguj_na_krb"), zone.get(CONF_USE_FIREPLACE_GUARD, False))
         if (
-            use_krb and fireplace_temp is not None
+            use_krb and mode != MODE_VYPNUTE      # vypnuta zona nekuri aj tak - dovod ostane "Vypnute"
+            and fireplace_temp is not None
             and krb_threshold is not None and fireplace_temp >= krb_threshold
         ):
             heating_allowed = False
             krb_override = True
-            reason = self._t("reason_krb_stop", fireplace_temp=fireplace_temp, krb_threshold=krb_threshold)
+            # krb_threshold je ucinna hranica (pocas krbu znizena o hysterezu);
+            # v texte nastavena hranica, pri drzani hysterezou kedy sa kurenie vrati
+            krb_set = self.entry.options.get(CONF_KRB_THRESHOLD, DEFAULT_FIREPLACE_THRESHOLD)
+            if krb_set is not None and fireplace_temp < float(krb_set):
+                reason = self._t("reason_krb_hold", fireplace_temp=f"{fireplace_temp:g}",
+                                 krb_threshold=f"{float(krb_set):g}", resume=f"{krb_threshold:g}")
+            else:
+                reason = self._t("reason_krb_stop", fireplace_temp=f"{fireplace_temp:g}",
+                                 krb_threshold=f"{float(krb_set if krb_set is not None else krb_threshold):g}")
 
-        # --- 0.5: FVE PREBYTOK (preraza TARIFU, nie floor/krb) ---
+        # --- 0.5: FVE PREBYTOK (preraza TARIFU aj KRB, nie ochranu podlahy) ---
         # Akumulacia: ciel sa pri trvajucom prebytku postupne zvysuje az do max. teploty
-        # zony. V zone s klimou (floor_ac) krb zastavi len klimu - ak je podlaha este
-        # chladna, akumuluje dalej podlaha (az po max. teplotu podlahy).
+        # zony. Krb sa pocas kurenia z prebytku neberie do uvahy (teplota pri krbe nad
+        # hranicou zonu nevypne) - energia z FVE je zadarmo. Klima aj podlaha kuria
+        # normalne. Zony, ktore z prebytku nekuria, krb dalej vypina.
         pv_active = False
-        pv_krb_floor = False
+        pv_krb_floor = False          # stary rezim "klima stop, akumuluje podlaha" - uz sa nepouziva
+        pv_krb_ignored = False
         pv_acc = None
         use_fve = self._state_bool(switch_entity_id(zone_id, "vyuzi_fve_prebytok"), True)
-        krb_blocks_pv = krb_override and not is_floor_ac
         if (
             pv_surplus and use_fve and mode != MODE_VYPNUTE
-            and not floor_blocks_zone and not floor_lost_blocks_zone and not krb_blocks_pv
+            and not floor_blocks_zone and not floor_lost_blocks_zone
         ):
             heating_allowed = True
             pv_acc = self._pv_accumulation(zone_id, comfort_target, current_temp)
@@ -1018,8 +1044,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             )
             pv_active = True
             if krb_override:
-                pv_krb_floor = True
-                reason = self._t("reason_pv_krb_floor", fireplace_temp=f"{fireplace_temp:g}", floor_max=f"{floor_max:g}")
+                krb_override = False
+                pv_krb_ignored = True
+                reason += self._t("reason_pv_krb_ignored")
         else:
             rt["pv_acc"] = None
 
@@ -1089,6 +1116,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "floor_override": floor_override,
             "floor_sensor_lost": floor_sensor_lost,
             "pv_krb_floor": pv_krb_floor,
+            "pv_krb_ignored": pv_krb_ignored,
             "pv_acc_target": pv_acc["target"] if pv_acc and pv_acc["enabled"] else None,
             "pv_acc_since": rt["pv_acc"]["since"].isoformat() if pv_acc and pv_acc["enabled"] and rt.get("pv_acc") else None,
             "pv_acc_max": pv_acc["max"] if pv_acc else None,
@@ -1432,6 +1460,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 zdata["src_cmd"] = {}      # zariadenie riadi pouzivatel - merace nekontrolujeme
                 continue  # Vypnute uz dlhsie - nechavame zariadenie uplne na pokoji
 
+            if zdata.get("emergency_active"):
+                # protimrazova ochrana ma prednost pred rucnym prevzatim (aj rucne
+                # nastavenych 5 °C na termostate by ju inak zablokovalo)
+                self._clear_manual(zone_id)
             if self._manual_check(zone_id, zdata):
                 continue  # pouzivatel zmenil zariadenie rucne - na chvilu mu nic neposielame
 
@@ -2277,8 +2309,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         enabled = self.entry.options.get(CONF_NOTIFY_DIAGNOSTICS, True)
         name = zdata.get("name", zone_id)
         for key, msg in current.items():
-            if key not in notified and enabled:
-                self.hass.async_create_task(self._notify(self._t("notify_diag_problem", zone=name, problem=msg)))
+            if key not in notified:
+                self._count_weekly_fault(name)
+                if enabled:
+                    self.hass.async_create_task(self._notify(self._t("notify_diag_problem", zone=name, problem=msg)))
         for key, msg in notified.items():
             if key not in current and enabled:
                 self.hass.async_create_task(self._notify(self._t("notify_diag_ok", zone=name, problem=msg)))
@@ -2509,7 +2543,64 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         info["preheat_early"] = early("preheat", preheat_od, preheat_allowed and not presence)
         return info
 
+    # ------------------------------------------------------- tyzdenny report
+
+    @staticmethod
+    def _week_id(now: datetime) -> str:
+        year, week, _ = dt_util.as_local(now).isocalendar()
+        return f"{year}-W{week:02d}"
+
+    def _weekly_faults(self) -> dict[str, int]:
+        if self._weekly.get("week") != self._week_id(dt_util.now()):
+            self._weekly = {"week": self._week_id(dt_util.now()), "faults": {}}
+        return self._weekly["faults"]
+
+    def _count_weekly_fault(self, zone_name: str) -> None:
+        faults = self._weekly_faults()
+        faults[zone_name] = faults.get(zone_name, 0) + 1
+        self._weekly_store.async_delay_save(lambda: self._weekly, 60)
+
+    async def _weekly_tick(self, now: datetime) -> None:
+        if dt_util.as_local(now).weekday() != 6:          # len v nedelu
+            return
+        if not self.entry.options.get(CONF_NOTIFY_WEEKLY, True):
+            return
+        await self.async_send_weekly_report(now)
+
+    def _weekly_inputs(self):
+        zones = []
+        for zone_id, zone in self.zones.items():
+            energy = [e for src in self._zone_sources(zone) for e in src["energy"]]
+            zones.append({"name": zone.get(CONF_ZONE_NAME, zone_id), "energy": energy})
+        house = {key: (f"sensor.smart_heating_{obj}" if self.hass.states.get(f"sensor.smart_heating_{obj}") else None)
+                 for key, obj in (("siet", "energia_domu_zo_siete"), ("fve", "energia_domu_z_fve"),
+                                  ("bateria", "energia_domu_z_baterie"))}
+        return zones, self.entry.options.get(CONF_OUTDOOR_SENSOR), house
+
+    async def async_build_weekly_report(self, now: datetime | None = None) -> str:
+        now = now or dt_util.now()
+        zones, outdoor, house = self._weekly_inputs()
+        ids = {e for z in zones for e in z["energy"]} | {i for i in house.values() if i}
+        if outdoor:
+            ids.add(outdoor)
+        start, end, pstart, pend = weekly.week_bounds(now)
+        cur = await weekly.async_fetch(self.hass, ids, start, end)
+        prev = await weekly.async_fetch(self.hass, ids, pstart, pend)
+        data = weekly.compute_week(cur, prev, zones, outdoor, house)
+        return weekly.format_report(self._lang, data, dict(self._weekly_faults()), start, end)
+
+    async def async_send_weekly_report(self, now: datetime | None = None) -> None:
+        try:
+            message = await self.async_build_weekly_report(now)
+        except Exception:  # noqa: BLE001 - report nesmie zhodit integraciu
+            _LOGGER.warning("Tyzdenny report sa nepodarilo zostavit", exc_info=True)
+            return
+        await self._notify(message)
+
     def async_unsub(self) -> None:
+        if self._unsub_weekly:
+            self._unsub_weekly()
+            self._unsub_weekly = None
         if self._unsub_tracking:
             self._unsub_tracking()
             self._unsub_tracking = None

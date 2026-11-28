@@ -23,7 +23,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "0.29.0b1";
+const CARD_VERSION = "0.29.0b2";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -521,7 +521,7 @@ const HELP = {
     { k: "acc", t: "Akumulácia tepla z prebytku", p: [
       "Keď je prebytok a izba je už nahriata, cieľ sa postupne zvyšuje po krokoch až po maximálnu teplotu z FVE danej izby. Teplo sa tak uloží do podlahy a stien. Po skončení prebytku alebo počas pauzy sa cieľ vráti na bežnú teplotu." ] },
     { k: "krb_ac", t: "Krb a klíma s podlahou", p: [
-      "Krb vypne zóny, keď teplota pri krbe dosiahne hranicu. Hysterézia krbu (nastavenia integrácie, predvolene 1 °C) zabráni preblikávaniu: zóny sa vrátia až keď teplota klesne pod hranicu mínus hysterézia.",
+      "Krb vypne zóny, keď teplota pri krbe dosiahne hranicu. Hysterézia krbu (nastavenia integrácie, predvolene 1 °C) zabráni preblikávaniu: zóny sa vrátia až keď teplota klesne pod hranicu mínus hysterézia. Izby, ktoré práve kúria z prebytku FVE, krb nevypína – energia zo slnka je zadarmo.",
       "V izbe s klímou a podlahou kúri najprv klíma. Prepínač Podlaha len keď klíma nestíha meria, ako rýchlo klíma izbu nahrieva; podlaha sa zapne až keď by klíma cieľ nedosiahla do nastaveného času. Panel Nábehy ukazuje spotrebu na 1 °C klímou a s podlahou." ] },
     { k: "floor", t: "Podlaha – max. a min. teplota", p: [
       "Max. teplota podlahy chráni krytinu: pri nej sa podlaha vypne a znova zapne až pod hranicou zníženou o hysterézu. Odporúčanie: drevo a vinyl 27 °C, dlažba 29 °C, kúpeľňa 30–32 °C.",
@@ -550,7 +550,7 @@ const HELP = {
     { k: "acc", t: "Heat accumulation from the surplus", p: [
       "With a surplus and a warm room, the target rises step by step up to the room's maximum solar temperature, storing heat in the floor and walls. When the surplus ends or during a pause, the target returns to normal." ] },
     { k: "krb_ac", t: "Fireplace and AC with floor", p: [
-      "The fireplace switches zones off when the temperature near it reaches the threshold. The fireplace hysteresis (integration settings, 1 °C by default) prevents flapping: zones return only once it drops below the threshold minus the hysteresis.",
+      "The fireplace switches zones off when the temperature near it reaches the threshold. The fireplace hysteresis (integration settings, 1 °C by default) prevents flapping: zones return only once it drops below the threshold minus the hysteresis. Rooms heating from the solar surplus are not switched off by the fireplace – solar energy is free.",
       "In a room with AC and floor the AC heats first. The switch Floor only when the AC can't keep up measures how fast the AC warms the room; the floor joins only if the AC wouldn't reach the target within the set time. The Warm-ups panel shows energy per 1 °C with AC and with the floor." ] },
     { k: "floor", t: "Floor – max and min temperature", p: [
       "The max floor temperature protects the covering: the floor switches off there and back on only below it minus the hysteresis. Typical: wood and vinyl 27 °C, tiles 29 °C, bathroom 30–32 °C.",

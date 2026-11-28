@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.29.0b2 (beta)
+- **New: weekly heating report.** Every Sunday at 20:05 a notification sums up
+  the week (Monday 00:00 until now): heating energy compared with the same part
+  of last week, kWh per degree-day (base 18 °C) and whether it is better or
+  worse, the share from solar / battery / grid (per hour, from the house energy
+  mix), the room that used the most, and the number of faults per room. It is
+  read from the recorder's hourly statistics (the same as the card's Statistics
+  panel). Switch: *Notification: weekly report* in the global settings (on by
+  default). Send it any time with the service `smart_heating.send_weekly_report`.
+- **A restart no longer switches off devices in rooms set to Off.** The first
+  recalculation after start treated the room as freshly switched off and sent
+  `off`, so a thermostat controlled by hand was turned off by every restart.
+- **Frost protection overrides manual takeover.** A thermostat turned down by
+  hand (e.g. to 5 °C) no longer blocks frost protection.
+- **Fireplace reason shows the set threshold:** "STOP: fireplace temperature
+  26°C >= 25°C", and while the hysteresis holds "Fireplace: 24.5°C (threshold
+  25°C), heating resumes below 24°C" (previously "≥ 24°C").
+- **A room set to Off shows "Off mode"**, not the fireplace stop.
+- **The fireplace is ignored while a room heats from the solar surplus.** A
+  temperature near the fireplace above the threshold (e.g. 25 °C) no longer
+  switches off rooms that heat from the surplus - solar energy is free. In a
+  room with AC and floor both heat normally (the previous "AC off, floor stores
+  heat" behaviour is gone). Rooms that don't heat from the surplus, and all
+  rooms once the surplus ends, react to the fireplace as before. The fireplace
+  threshold itself is unchanged. New zone attribute `fve_krb_ignorovany`; the
+  reason reads "… (fireplace ignored)".
+- The Repairs warning about solar accumulation above the fireplace threshold
+  now explains what remains: rooms outside the surplus, and the time after it.
+
 ## 0.29.0b1 (beta)
 - **A switched-off room no longer heats from the solar surplus.** Switching a
   room to Off while the solar cascade was running sent it `heat` (with the

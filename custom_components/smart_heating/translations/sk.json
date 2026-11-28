@@ -29,7 +29,8 @@
           "clear_outdoor_humidity_sensor": "Vymazať senzor vonkajšej vlhkosti",
           "outdoor_pressure_sensor": "Senzor vonkajšieho tlaku (voliteľné, len sledovanie)",
           "clear_outdoor_pressure_sensor": "Vymazať senzor vonkajšieho tlaku",
-          "notify_humidity": "Notifikácia: vysoká / nízka vlhkosť v izbe"
+          "notify_humidity": "Notifikácia: vysoká / nízka vlhkosť v izbe",
+          "notify_weekly_report": "Notifikácia: týždenný report (nedeľa 20:00 – spotreba, na stupeňodeň, zdroje, poruchy)"
         }
       }
     },
@@ -104,7 +105,8 @@
           "manual_on_temp": "Ručné prevzatie pri zmene teploty na zariadení",
           "notify_manual": "Notifikácia pri ručnom prevzatí",
           "zone_off_minutes": "Tlačidlo Vypnúť kúrenie na karte izby – na (min)",
-          "krb_hysterezia": "Krb - hysterézia (°C): zóny sa vrátia až pod hranicou mínus táto hodnota"
+          "krb_hysterezia": "Krb - hysterézia (°C): zóny sa vrátia až pod hranicou mínus táto hodnota",
+          "notify_weekly_report": "Notifikácia: týždenný report (nedeľa 20:00 – spotreba, na stupeňodeň, zdroje, poruchy)"
         },
         "description": "Smart Heating verzia {version}"
       },
@@ -269,6 +271,10 @@
           "description": "Interné ID zóny."
         }
       }
+    },
+    "send_weekly_report": {
+      "name": "Poslať týždenný report",
+      "description": "Pošle report kúrenia za aktuálny týždeň (od pondelka po teraz) na ciele notifikácií."
     }
   },
   "issues": {
@@ -278,7 +284,7 @@
     },
     "krb_pv_conflict": {
       "title": "{zone}: akumulácia z FVE nad hranicou krbu",
-      "description": "Senzor krbu je v izbe {zone} a hranica krbu je {threshold} °C, ale akumulácia z FVE môže izbu ohriať až na {max} °C. Keď sa izba ohreje z prebytku, vyhodnotí sa to ako horiaci krb: klíma sa zastaví a izby s reakciou na krb sa vypnú. Zníž max. teplotu z FVE v tejto izbe pod {threshold} °C (karta izby → nastavenia → Teploty)."
+      "description": "Senzor krbu je v izbe {zone} a hranica krbu je {threshold} °C, ale akumulácia z FVE môže izbu ohriať až na {max} °C. Počas prebytku sa krb ignoruje, ale izby, ktoré z prebytku nekúria, sa vypnú a po skončení prebytku sa teplá izba vyhodnotí ako horiaci krb, kým neklesne pod hranicu. Zníž max. teplotu z FVE v tejto izbe pod {threshold} °C (karta izby → nastavenia → Teploty)."
     }
   }
 }

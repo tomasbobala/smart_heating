@@ -29,7 +29,8 @@
           "clear_outdoor_humidity_sensor": "Clear outdoor humidity sensor",
           "outdoor_pressure_sensor": "Outdoor pressure sensor (optional, monitoring only)",
           "clear_outdoor_pressure_sensor": "Clear outdoor pressure sensor",
-          "notify_humidity": "Notify: high / low humidity in a room"
+          "notify_humidity": "Notify: high / low humidity in a room",
+          "notify_weekly_report": "Notification: weekly report (Sunday 8 pm - consumption, per degree-day, sources, faults)"
         }
       }
     },
@@ -104,7 +105,8 @@
           "manual_on_temp": "Manual takeover on changing a device's temperature",
           "notify_manual": "Notify on manual takeover",
           "zone_off_minutes": "Heating off button on the room card - for (min)",
-          "krb_hysterezia": "Fireplace - hysteresis (°C): zones return only below threshold minus this"
+          "krb_hysterezia": "Fireplace - hysteresis (°C): zones return only below threshold minus this",
+          "notify_weekly_report": "Notification: weekly report (Sunday 8 pm - consumption, per degree-day, sources, faults)"
         },
         "description": "Smart Heating version {version}"
       },
@@ -269,6 +271,10 @@
           "description": "Internal zone ID."
         }
       }
+    },
+    "send_weekly_report": {
+      "name": "Send weekly report",
+      "description": "Sends the heating report for the current week (Monday to now) to the notification targets."
     }
   },
   "issues": {
@@ -278,7 +284,7 @@
     },
     "krb_pv_conflict": {
       "title": "{zone}: solar accumulation above the fireplace threshold",
-      "description": "The fireplace sensor is in {zone} and the fireplace threshold is {threshold} °C, but solar accumulation may heat the room up to {max} °C. Once the room warms up from the surplus, it is treated as a burning fireplace: the AC stops and rooms that react to the fireplace switch off. Lower the zone's solar max temperature below {threshold} °C (zone card → settings → Temperatures)."
+      "description": "The fireplace sensor is in {zone} and the fireplace threshold is {threshold} °C, but solar accumulation may heat the room up to {max} °C. While the surplus lasts the fireplace is ignored, but rooms that don't heat from the surplus switch off, and after the surplus ends the warm room is treated as a burning fireplace until it cools below the threshold. Lower the zone's solar max temperature below {threshold} °C (zone card → settings → Temperatures)."
     }
   }
 }

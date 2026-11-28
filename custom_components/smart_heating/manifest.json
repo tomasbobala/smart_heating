@@ -1,6 +1,7 @@
 {
   "domain": "smart_heating",
   "name": "Smart Heating",
+  "after_dependencies": ["recorder"],
   "codeowners": ["@tomasbobala"],
   "config_flow": true,
   "dependencies": ["http", "frontend"],
@@ -9,5 +10,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/tomasbobala/smart_heating/issues",
   "requirements": [],
-  "version": "0.29.0b1"
+  "version": "0.29.0b2"
 }

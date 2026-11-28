@@ -1,5 +1,5 @@
 """0.23.0: akumulacia prebytku FVE - postupne zvysovanie cielovej teploty az do maxima
-zony; v zone s klimou krb zastavi klimu a akumuluje podlaha, ak je chladna."""
+zony. Od 0.29 sa krb pocas kurenia z prebytku ignoruje."""
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -121,10 +121,31 @@ async def test_floor_max_still_blocks_floor_zone(hass):
     assert not z["pv_active"] and not z["heating_allowed"]
 
 
-async def test_krb_still_blocks_floor_only_zone(hass):
+async def test_krb_ignored_during_pv_surplus_floor_zone(hass):
+    """0.29: pocas kurenia z prebytku sa krb neberie do uvahy."""
     _states(hass, krb=26.0)
     z = _z(_coord(hass))
+    assert z["pv_active"] and z["heating_allowed"] and not z["krb_override"]
+    assert z["pv_krb_ignored"] and "krb sa ignoruje" in z["reason"]
+
+
+async def test_krb_blocks_again_without_surplus(hass):
+    _states(hass, krb=26.0, pv="off")
+    hass.states.async_set("select.smart_heating_z1_rezim", "Den")
+    z = _z(_coord(hass))
     assert z["krb_override"] and not z["pv_active"] and not z["heating_allowed"]
+    assert not z["pv_krb_ignored"]
+
+
+async def test_krb_ignored_zone_not_in_krb_notification(hass):
+    _states(hass, krb=26.0)
+    c = _coord(hass)
+    c._startup_time = dt_util.now() - timedelta(hours=1)
+    with patch.object(c, "_notify", new=AsyncMock()) as notify:
+        c._compute()
+        await hass.async_block_till_done()
+    assert c._global_rt["krb_zones"] == set()
+    notify.assert_not_called()
 
 
 # ------------------------------------------------------------------ floor_ac: klima, potom podlaha
@@ -164,27 +185,27 @@ async def test_floor_ac_setpoint_follows_accumulation_above_fixed(hass):
     assert ("climate.ac", "heat", 28) in calls       # setpoint klimy nad cielom akumulacie
 
 
-async def test_floor_ac_krb_stops_ac_and_floor_stores_heat(hass):
-    _states(hass, air=24.0, krb=26.0, floor=23.0)
+async def test_floor_ac_krb_ignored_ac_keeps_heating_from_pv(hass):
+    """0.29: krb pri prebytku klimu nezastavi - kuri normalne ako bez krbu."""
+    _states(hass, air=20.0, krb=26.0, floor=23.0)
     c = _coord(hass, zone_type="floor_ac")
     c.data = c._compute()
     z = c.data["zones"][Z]
-    assert z["pv_active"] and z["pv_krb_floor"] and z["heating_allowed"]
-    assert "klíma stop" in z["reason"]
+    assert z["pv_active"] and z["heating_allowed"] and not z["pv_krb_floor"] and z["pv_krb_ignored"]
     calls, z = await _apply(c)
-    assert ("climate.ac", "off", None) in calls
-    assert ("climate.floor", "heat", 28.0) in calls  # setpoint = max. teplota podlahy
-    assert z["heat_source"] == "Podlaha (akumulácia FVE)"
+    assert any(e == "climate.ac" and m == "heat" for e, m, _ in calls)
+    assert ("climate.floor", "off", None) in calls      # podlaha ako pri beznej akumulacii
 
 
-async def test_floor_ac_krb_and_warm_floor_stops_floor_too(hass):
-    _states(hass, air=24.0, krb=26.0, floor=28.2)
+async def test_floor_ac_krb_without_surplus_stops_ac(hass):
+    _states(hass, air=20.0, krb=26.0, pv="off")
+    hass.states.async_set("select.smart_heating_z1_rezim", "Den")
     c = _coord(hass, zone_type="floor_ac")
     c.data = c._compute()
+    assert c.data["zones"][Z]["krb_override"] and not c.data["zones"][Z]["heating_allowed"]
     calls, z = await _apply(c)
     assert ("climate.ac", "off", None) in calls
-    assert ("climate.floor", "heat", 28.0) not in calls
-    assert z["actual_action"] == "idle"
+    assert ("climate.floor", "off", None) in calls
 
 
 async def test_floor_ac_overheated_floor_does_not_stop_ac(hass):

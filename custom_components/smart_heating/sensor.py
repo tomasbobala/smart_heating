@@ -134,6 +134,7 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             "fve_akumulacia_max": z.get("pv_acc_max"),
             "fve_akumulacia_od": z.get("pv_acc_since"),     # posledny krok - karta ukaze cas do dalsieho
             "fve_krb_podlaha": z.get("pv_krb_floor", False),
+            "fve_krb_ignorovany": z.get("pv_krb_ignored", False),
             "krb_override": z["krb_override"],
             "tariff_blocked": z["tariff_blocked"],
             "emergency_active": z["emergency_active"],

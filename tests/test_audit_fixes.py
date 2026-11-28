@@ -54,6 +54,8 @@ async def test_vypnute_zone_does_not_heat_from_pv(hass):
     c = make(hass, **PV)
     surplus(hass)
     c._pv_engine_state()["tier"] = 1
+    hass.states.async_set("select.smart_heating_a_rezim", "Auto")
+    await run(c)                                        # zona bezi v Auto
     hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
     m = await run(c)
     a, b = c.data["zones"]["a"], c.data["zones"]["b"]
@@ -183,3 +185,82 @@ def test_cleanup_options():
     assert out == {"pv_auto": True, "krb_threshold": 25}
     keep = _cleanup_options({"pv_auto": False, "pv_surplus_entity": "input_boolean.fve"})
     assert keep == {"pv_auto": False, "pv_surplus_entity": "input_boolean.fve"}
+
+
+# ------------------------------------------------ b2: drobne opravy
+
+async def test_restart_in_vypnute_does_not_switch_device_off(hass):
+    """Prvy prepocet po starte HA: zona vo Vypnute uz bola pustena - nic neposielame."""
+    c = make(hass, zones=("a",))
+    hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
+    hass.states.async_set("climate.a", "heat", {"current_temperature": 21, "temperature": 23,
+                                               "min_temp": 5, "max_temp": 35})      # rucne kuri
+    m = await run(c)
+    assert c.data["zones"]["a"]["release_control"] is True
+    assert m["set_hvac_mode"] == [] and m["set_temperature"] == []
+
+
+async def test_switch_to_vypnute_still_sends_off_once(hass):
+    c = make(hass, zones=("a",))
+    hass.states.async_set("select.smart_heating_a_rezim", "Den")
+    await run(c)
+    hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
+    m = await run(c)
+    assert m["set_hvac_mode"][-1].data == {"entity_id": "climate.a", "hvac_mode": "off"}
+
+
+async def test_frost_protection_beats_manual_takeover(hass):
+    """Rucne nastavenych 5 °C na termostate nesmie zablokovat protimrazovu ochranu."""
+    c = make(hass, zones=("a",), nudzova_teplota=8)
+    hass.states.async_set("select.smart_heating_a_rezim", "Den")
+    hass.states.async_set("number.smart_heating_a_teplota_den", "21")
+    hass.states.async_set("climate.a", "heat", {"current_temperature": 20, "temperature": 21,
+                                               "min_temp": 5, "max_temp": 35, "target_temp_step": 0.5})
+    await run(c)
+    c._last_cmd["climate.a"]["at"] = dt_util.now() - timedelta(minutes=5)
+    # pouzivatel rucne stiahne termostat na 5 °C a izba vychladne
+    hass.states.async_set("climate.a", "heat", {"current_temperature": 7, "temperature": 5,
+                                               "min_temp": 5, "max_temp": 35, "target_temp_step": 0.5})
+    m = await run(c)
+    a = c.data["zones"]["a"]
+    assert a["emergency_active"] and a["manual_until"] is None
+    assert m["set_temperature"][-1].data == {"entity_id": "climate.a", "temperature": 21.0}
+
+
+async def test_manual_takeover_still_works_without_emergency(hass):
+    c = make(hass, zones=("a",), nudzova_teplota=8)
+    hass.states.async_set("select.smart_heating_a_rezim", "Den")
+    hass.states.async_set("number.smart_heating_a_teplota_den", "21")
+    hass.states.async_set("climate.a", "heat", {"current_temperature": 20, "temperature": 21,
+                                               "min_temp": 5, "max_temp": 35, "target_temp_step": 0.5})
+    await run(c)
+    c._last_cmd["climate.a"]["at"] = dt_util.now() - timedelta(minutes=5)
+    hass.states.async_set("climate.a", "heat", {"current_temperature": 20, "temperature": 18,
+                                               "min_temp": 5, "max_temp": 35, "target_temp_step": 0.5})
+    await run(c)
+    assert c.data["zones"]["a"]["manual_until"] is not None
+
+
+def _krb(hass, c, temp):
+    hass.states.async_set("sensor.krb", str(temp))
+    return c._compute()["zones"]["a"]
+
+
+async def test_krb_reason_shows_set_threshold_and_resume(hass):
+    c = make(hass, zones=("a",), fireplace_temp_entity="sensor.krb", krb_threshold=25, krb_hysterezia=1)
+    hass.states.async_set("select.smart_heating_a_rezim", "Den")
+    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "on")
+    z = _krb(hass, c, 26)
+    assert z["krb_override"] and z["reason"] == "STOP: teplota pri krbe 26°C >= 25°C"
+    z = _krb(hass, c, 24.5)                             # drzi hystereza
+    assert z["krb_override"] and z["reason"] == "Krb: 24.5°C (hranica 25°C), kúrenie sa vráti pod 24°C"
+    z = _krb(hass, c, 23.9)
+    assert not z["krb_override"]
+
+
+async def test_vypnute_zone_reason_not_overwritten_by_krb(hass):
+    c = make(hass, zones=("a",), fireplace_temp_entity="sensor.krb", krb_threshold=25)
+    hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
+    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "on")
+    z = _krb(hass, c, 27)
+    assert not z["krb_override"] and z["reason"] == "Režim Vypnuté"

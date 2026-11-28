@@ -380,6 +380,11 @@ notification when a fault appears and when it's resolved):
 | Pre-heating | per zone | `{zone}: pre-heating started before arrival.` |
 | AC/floor backup | per zone, `floor_ac` only | `{zone}: AC can't keep up, floor engaged as backup.` |
 | Outdoor threshold (cold) | per zone | `{zone}: low outdoor temperature forced heating.` |
+| Weekly report | once, Sunday 20:05 | `Heating: 48.0 kWh (last week 52.8 kWh)`, per degree-day with comparison, solar / battery / grid share, top room, number of faults |
+
+The weekly report can also be sent any time with the service
+`smart_heating.send_weekly_report` (e.g. to try it out). It reads the hourly
+statistics of the energy meters, like the card's Statistics panel.
 
 Most categories also send a "back to normal" message (e.g. "heating
 restored"). There's a 3-minute grace window after HA starts during which no

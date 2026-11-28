@@ -246,3 +246,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
         vol.Optional("add"): cv.boolean,
     }))
     hass.services.async_register(DOMAIN, "zone_resume", _zone_on, schema=vol.Schema({vol.Required("zone_id"): cv.string}))
+
+    async def _weekly(call) -> None:
+        for c in _coordinators():
+            await c.async_send_weekly_report()
+
+    hass.services.async_register(DOMAIN, "send_weekly_report", _weekly, schema=vol.Schema({}))

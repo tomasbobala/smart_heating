@@ -33,3 +33,4 @@ zone_resume:
       required: true
       selector:
         text:
+send_weekly_report:
