@@ -8,6 +8,7 @@ from datetime import datetime, time as dt_time, timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -267,6 +268,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         except Exception:  # noqa: BLE001
             self._standby = {}
         self.data = self._compute()
+        self._update_config_issues()
         self._track_entities()
         self._unsub_interval = async_track_time_interval(
             self.hass, self._periodic_tick, RECOMPUTE_INTERVAL
@@ -347,12 +349,75 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
     def _periodic_tick(self, now) -> None:
         """Casovo zavisle veci (den/noc hranica, predkurenie okno, boost timeout) sa
         nemusia prejavit ako zmena stavu ziadnej sledovanej entity - preto tento tick."""
+        self._update_config_issues()
         self.async_set_updated_data(self._compute())
         self.hass.async_create_task(self._async_apply())
 
     async def async_recompute_and_apply(self) -> None:
         self.async_set_updated_data(self._compute())
         await self._async_apply()
+
+    # ------------------------------------------------- konflikty nastaveni (Opravy)
+
+    def _same_device(self, a: str | None, b: str | None) -> bool:
+        if not a or not b:
+            return False
+        if a == b:
+            return True
+        reg = er.async_get(self.hass)
+        ea, eb = reg.async_get(a), reg.async_get(b)
+        return bool(ea and eb and ea.device_id and ea.device_id == eb.device_id)
+
+    def _config_issues(self) -> dict[str, tuple[str, dict]]:
+        """{issue_id: (translation_key, placeholders)} pre nastavenia, ktore si odporuju."""
+        opt = self.entry.options
+        issues: dict[str, tuple[str, dict]] = {}
+        # Start SOC musi byt nad stop SOC, inak sa kaskada pri kolisani baterie okolo
+        # jednej hodnoty zapina a vypina (rele termostatov cvakaju).
+        if self._pv_auto_enabled() and opt.get(CONF_BATTERY_SOC_ENTITY):
+            start, stop = self._pv_param("pv_start_soc"), self._pv_param("pv_stop_soc")
+            if start <= stop:
+                issues["pv_soc_no_gap"] = ("pv_soc_no_gap", {"start": f"{start:g}", "stop": f"{stop:g}"})
+        # Akumulacia z FVE v izbe so senzorom krbu nad hranicou krbu: ohrev z FVE
+        # sa vyhodnoti ako horiaci krb (vypne klimu a izby s reakciou na krb).
+        fireplace = opt.get(CONF_FIREPLACE_TEMP_ENTITY)
+        threshold = opt.get(CONF_KRB_THRESHOLD, DEFAULT_FIREPLACE_THRESHOLD)
+        krb_used = any(
+            self._state_bool(switch_entity_id(z, "reaguj_na_krb"), zone.get(CONF_USE_FIREPLACE_GUARD, False))
+            for z, zone in self.zones.items()
+        )
+        if fireplace and threshold is not None and krb_used:
+            for zone_id, zone in self.zones.items():
+                sensors = (zone.get(CONF_EXTERNAL_TEMP_ENTITY), zone.get(CONF_HUMIDITY_ENTITY))
+                if not any(self._same_device(e, fireplace) for e in sensors):
+                    continue
+                if not (
+                    self._state_bool(switch_entity_id(zone_id, "vyuzi_fve_prebytok"), True)
+                    and self._state_bool(switch_entity_id(zone_id, "fve_akumulacia"), True)
+                ):
+                    continue
+                max_t = self._state_float(number_entity_id(zone_id, "fve_max_teplota"), NUMBER_DEFS["fve_max_teplota"][4])
+                if max_t is not None and max_t >= float(threshold):
+                    issues[f"krb_pv_conflict_{zone_id}"] = ("krb_pv_conflict", {
+                        "zone": zone.get(CONF_ZONE_NAME, zone_id), "max": f"{max_t:g}", "threshold": f"{float(threshold):g}",
+                    })
+        return issues
+
+    @callback
+    def _update_config_issues(self) -> None:
+        """Upozornenia v Nastavenia -> Opravy; zmiznu samy, ked sa nastavenie opravi."""
+        wanted = self._config_issues()
+        if wanted == getattr(self, "_issues_shown", None):
+            return
+        self._issues_shown = wanted
+        for (domain, issue_id) in list(ir.async_get(self.hass).issues):
+            if domain == DOMAIN and issue_id not in wanted:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for issue_id, (key, placeholders) in wanted.items():
+            ir.async_create_issue(
+                self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key=key, translation_placeholders=placeholders,
+            )
 
     # ------------------------------------------------- pauza kurenia z FVE
 
@@ -608,7 +673,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         zones_data = {
             zone_id: self._compute_zone(
                 zone_id, zone, tariff_ok, holiday_active, emergency_temp,
-                krb_threshold, fireplace_temp, pv_surplus and pv_allowed.get(zone_id, True),
+                # zona mimo kaskady (Vypnute, docasne vypnuta, bez FVE) z prebytku nekuri
+                krb_threshold, fireplace_temp, pv_surplus and pv_allowed.get(zone_id, False),
                 battery_soc, outdoor, now_t, weekday,
             )
             for zone_id, zone in self.zones.items()
@@ -938,7 +1004,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         pv_acc = None
         use_fve = self._state_bool(switch_entity_id(zone_id, "vyuzi_fve_prebytok"), True)
         krb_blocks_pv = krb_override and not is_floor_ac
-        if pv_surplus and use_fve and not floor_blocks_zone and not floor_lost_blocks_zone and not krb_blocks_pv:
+        if (
+            pv_surplus and use_fve and mode != MODE_VYPNUTE
+            and not floor_blocks_zone and not floor_lost_blocks_zone and not krb_blocks_pv
+        ):
             heating_allowed = True
             pv_acc = self._pv_accumulation(zone_id, comfort_target, current_temp)
             target = pv_acc["target"]
@@ -964,6 +1033,16 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             target = max(target or 0, emergency_temp + 1)
             reason = self._t("reason_emergency", current_temp=current_temp, emergency_temp=emergency_temp)
             emergency_active = True
+
+        # Vypnute inak zariadenie uplne pusti (release_control). Protimrazova ochrana
+        # vsak plati aj tu: pocas nej zonu riadime a po jej skonceni raz posleme off,
+        # az potom ju znova pustime.
+        if mode == MODE_VYPNUTE:
+            if emergency_active:
+                release_control = False
+                rt["off_emergency"] = True
+            elif rt.pop("off_emergency", False):
+                release_control = False
 
         self._maybe_notify(zone_id, zone[CONF_ZONE_NAME], mode, floor_override, floor_temp, preheat_active, cold_outdoor_active, presence)
 
@@ -1580,6 +1659,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             mode_state = self.hass.states.get(mode_entity_id(zone_id))
             if mode_state is not None and mode_state.state == MODE_VYPNUTE:
                 continue
+            if self._zone_off_active(zone_id):      # docasne vypnuta tlacidlom na karte
+                continue
             tiers[zone_id] = self._pv_priority(zone_id)
         return tiers
 
@@ -1617,9 +1698,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         eng = self._pv_engine_state()
         now = dt_util.now()
 
-        pv = self._state_float(opt.get(CONF_PV_POWER_ENTITY))
-        grid = self._state_float(opt.get(CONF_GRID_POWER_ENTITY))
-        bat = self._state_float(opt.get(CONF_BATTERY_POWER_ENTITY))
+        # vykony vo W (senzory v kW sa prepocitaju), rovnako ako energie domu
+        pv = self._power_w(opt.get(CONF_PV_POWER_ENTITY))
+        grid = self._power_w(opt.get(CONF_GRID_POWER_ENTITY))
+        bat = self._power_w(opt.get(CONF_BATTERY_POWER_ENTITY))
         soc = self._state_float(opt.get(CONF_BATTERY_SOC_ENTITY))
         # normalizacia: grid + = odber, - = export; bateria + = nabijanie, - = vybijanie
         if grid is not None and not opt.get(CONF_GRID_EXPORT_NEGATIVE, True):

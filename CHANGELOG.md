@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.29.0b1 (beta)
+- **A switched-off room no longer heats from the solar surplus.** Switching a
+  room to Off while the solar cascade was running sent it `heat` (with the
+  accumulation target) instead of `off`, and because Off then leaves the device
+  alone, the thermostat kept heating until switched off by hand. The ⏻ Turn off
+  button on the zone card was overridden by the surplus in the same way (the card
+  said "off until …" while the room heated). Rooms in Off or temporarily switched
+  off are now outside the cascade and never get a solar target.
+- **Frost protection also in Off mode.** Below the emergency temperature a room
+  in Off is heated again (to frost / emergency + 1 °C); when it recovers, the
+  integration sends `off` once and then leaves the device alone again.
+- **Solar cascade reads kW sensors correctly.** Production, grid and battery
+  power are converted to W (as the house energy sensors already did); a sensor
+  in kW was compared with the W thresholds before.
+- **Warnings for conflicting settings in Settings → Repairs** (they disappear by
+  themselves once fixed):
+  - battery start SOC not above stop SOC (the cascade would switch on and off
+    while the battery hovers around that value),
+  - solar accumulation above the fireplace threshold in the room with the
+    fireplace sensor (detected via the zone's external thermometer or humidity
+    sensor on the same device) - warming the room from the surplus would be
+    treated as a burning fireplace. The fireplace threshold itself is not changed.
+- **Unused settings are removed on save:** the obsolete
+  `fireplace_burning_entity`, and the solar surplus on/off entity when the
+  cascade is driven by power (it is ignored then).
+
 ## 0.28.2
 - **Cards no longer change height on every temperature / device update** (the
   dashboard "moved" in desktop Safari, where zone cards sit side by side and a

@@ -270,5 +270,15 @@
         }
       }
     }
+  },
+  "issues": {
+    "pv_soc_no_gap": {
+      "title": "Kaskáda FVE: štart SOC nie je nad stop SOC",
+      "description": "Štart SOC batérie ({start} %) nie je vyšší ako stop SOC ({stop} %). Keď batéria kolíše okolo tejto hodnoty, kúrenie z FVE sa stále zapína a vypína (relé termostatov cvakajú). Nastav stop SOC aspoň o 5 % nižšie v Smart Heating → Konfigurovať → Globálne nastavenia."
+    },
+    "krb_pv_conflict": {
+      "title": "{zone}: akumulácia z FVE nad hranicou krbu",
+      "description": "Senzor krbu je v izbe {zone} a hranica krbu je {threshold} °C, ale akumulácia z FVE môže izbu ohriať až na {max} °C. Keď sa izba ohreje z prebytku, vyhodnotí sa to ako horiaci krb: klíma sa zastaví a izby s reakciou na krb sa vypnú. Zníž max. teplotu z FVE v tejto izbe pod {threshold} °C (karta izby → nastavenia → Teploty)."
+    }
   }
 }

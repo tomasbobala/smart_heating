@@ -270,5 +270,15 @@
         }
       }
     }
+  },
+  "issues": {
+    "pv_soc_no_gap": {
+      "title": "Solar cascade: start SOC is not above stop SOC",
+      "description": "Battery start SOC ({start} %) is not higher than stop SOC ({stop} %). When the battery hovers around this value, solar heating keeps switching on and off (thermostat relays click). Set the stop SOC at least 5 % lower in Smart Heating → Configure → Global settings."
+    },
+    "krb_pv_conflict": {
+      "title": "{zone}: solar accumulation above the fireplace threshold",
+      "description": "The fireplace sensor is in {zone} and the fireplace threshold is {threshold} °C, but solar accumulation may heat the room up to {max} °C. Once the room warms up from the surplus, it is treated as a burning fireplace: the AC stops and rooms that react to the fireplace switch off. Lower the zone's solar max temperature below {threshold} °C (zone card → settings → Temperatures)."
+    }
   }
 }

@@ -1,0 +1,185 @@
+"""Opravy z auditu 0.29: vypnuta zona a FVE, protimrazova ochrana vo Vypnute,
+kaskada so senzormi v kW, upozornenia na konflikty nastaveni, upratanie nastaveni."""
+from datetime import timedelta
+
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+
+from custom_components.smart_heating.config_flow import _cleanup_options
+from custom_components.smart_heating.const import DOMAIN
+from custom_components.smart_heating.coordinator import SmartHeatingCoordinator
+
+PV = {
+    "pv_auto": True,
+    "pv_power_entity": "sensor.pv",
+    "grid_power_entity": "sensor.grid",
+    "battery_power_entity": "sensor.bat",
+    "battery_soc_entity": "sensor.soc",
+}
+
+
+def make(hass, zones=("a", "b"), **opts):
+    conf = {z: {"name": z.upper(), "zone_type": "floor", "climate_entity": f"climate.{z}"} for z in zones}
+    entry = MockConfigEntry(domain=DOMAIN, version=2, data={}, options={"zones": conf, "language": "sk", **opts})
+    entry.add_to_hass(hass)
+    for z in zones:
+        hass.states.async_set(f"select.smart_heating_{z}_fve_priorita", "1")
+        hass.states.async_set(f"climate.{z}", "heat", {"current_temperature": 20, "temperature": 22,
+                                                     "min_temp": 5, "max_temp": 35, "target_temp_step": 0.5})
+    c = SmartHeatingCoordinator(hass, entry)
+    c._startup_time = dt_util.now() - timedelta(hours=1)
+    return c
+
+
+def surplus(hass, unit="W", scale=1):
+    for eid, w in (("sensor.pv", 4000), ("sensor.grid", -1500), ("sensor.bat", 0)):
+        hass.states.async_set(eid, str(w / scale), {"unit_of_measurement": unit})
+    hass.states.async_set("sensor.soc", "98")
+
+
+async def run(c):
+    mocks = {k: async_mock_service(c.hass, "climate", k) for k in ("set_hvac_mode", "set_temperature")} \
+        if not hasattr(c, "_m") else c._m
+    c._m = mocks
+    c.data = c._compute()
+    await c._async_apply()
+    await c.hass.async_block_till_done()
+    return mocks
+
+
+# ------------------------------------------------ 1. vypnuta zona a prebytok FVE
+
+async def test_vypnute_zone_does_not_heat_from_pv(hass):
+    c = make(hass, **PV)
+    surplus(hass)
+    c._pv_engine_state()["tier"] = 1
+    hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
+    m = await run(c)
+    a, b = c.data["zones"]["a"], c.data["zones"]["b"]
+    assert a["heating_allowed"] is False and a["pv_active"] is False and a["device_mode"] == "off"
+    assert b["pv_active"] is True                       # ostatne zony kuria z FVE dalej
+    assert [x.data for x in m["set_hvac_mode"] if x.data["entity_id"] == "climate.a"] == [
+        {"entity_id": "climate.a", "hvac_mode": "off"}]
+    await run(c)                                        # dalej uz zonu nechavame na pokoji
+    assert c.data["zones"]["a"]["release_control"] is True
+
+
+async def test_zone_off_button_does_not_heat_from_pv(hass):
+    c = make(hass, **PV)
+    surplus(hass)
+    c._pv_engine_state()["tier"] = 1
+    c._rt("a")["off_until"] = dt_util.now() + timedelta(minutes=60)
+    assert "a" not in c._pv_participants()
+    await run(c)
+    a = c.data["zones"]["a"]
+    assert a["heating_allowed"] is False and a["pv_active"] is False and a["device_mode"] == "off"
+    assert c.data["zones"]["b"]["pv_active"] is True
+
+
+async def test_vypnute_zone_off_in_switch_mode_too(hass):
+    c = make(hass, pv_surplus_entity="input_boolean.fve")
+    hass.states.async_set("input_boolean.fve", "on")
+    hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
+    data = c._compute()
+    assert data["zones"]["a"]["heating_allowed"] is False
+    assert data["zones"]["b"]["pv_active"] is True
+
+
+# ------------------------------------------------ 4. protimrazova ochrana vo Vypnute
+
+async def test_frost_protection_in_vypnute_then_released(hass):
+    c = make(hass, zones=("a",), nudzova_teplota=8)
+    hass.states.async_set("select.smart_heating_a_rezim", "Vypnute")
+    hass.states.async_set("climate.a", "off", {"current_temperature": 15, "min_temp": 5, "max_temp": 35})
+    await run(c)
+    await run(c)
+    assert c.data["zones"]["a"]["release_control"] is True       # bezne: hands-off
+
+    hass.states.async_set("climate.a", "off", {"current_temperature": 7, "min_temp": 5, "max_temp": 35})
+    m = await run(c)
+    a = c.data["zones"]["a"]
+    assert a["emergency_active"] is True and a["release_control"] is False
+    assert a["device_mode"] == "heat"
+    assert m["set_hvac_mode"][-1].data == {"entity_id": "climate.a", "hvac_mode": "heat"}
+
+    # ochrana skoncila: raz off, potom znova hands-off
+    hass.states.async_set("climate.a", "heat", {"current_temperature": 9.5, "temperature": 10, "min_temp": 5, "max_temp": 35})
+    await run(c)
+    a = c.data["zones"]["a"]
+    assert a["emergency_active"] is False and a["release_control"] is False and a["device_mode"] == "off"
+    assert m["set_hvac_mode"][-1].data == {"entity_id": "climate.a", "hvac_mode": "off"}
+    await run(c)
+    assert c.data["zones"]["a"]["release_control"] is True
+
+
+# ------------------------------------------------ 3. kaskada so senzormi v kW
+
+async def test_pv_engine_converts_kw(hass):
+    c = make(hass, **PV)
+    surplus(hass, unit="kW", scale=1000)                # 4 kW vyroba, 1,5 kW export
+    c._pv_engine_step()
+    vals = c._pv_engine_state()["values"]
+    assert vals["pv"] == 4000 and vals["export"] == 1500 and vals["available"] == 1500
+    c._pv_engine_state()["add_since"] = dt_util.now() - timedelta(minutes=6)
+    assert c._pv_engine_step() == 1                     # 1,5 kW >= 1000 W -> pridane, nie "low_pv"
+
+
+# ------------------------------------------------ 2. konflikty nastaveni (Opravy)
+
+def _issues(hass):
+    return {i for (d, i) in ir.async_get(hass).issues if d == DOMAIN}
+
+
+async def test_issue_soc_without_gap(hass):
+    c = make(hass, **PV, pv_start_soc=95, pv_stop_soc=95)
+    c._update_config_issues()
+    assert _issues(hass) == {"pv_soc_no_gap"}
+    hass.config_entries.async_update_entry(c.entry, options={**c.entry.options, "pv_stop_soc": 85})
+    c._update_config_issues()
+    assert _issues(hass) == set()
+
+
+async def test_issue_krb_pv_conflict_via_same_device(hass):
+    """Senzor krbu a vlhkomer izby su na jednom zariadeni (Sonoff v obyvacke)."""
+    c = make(hass, zones=("a", "b"), fireplace_temp_entity="sensor.sonoff_t", krb_threshold=25)
+    zones = dict(c.entry.options["zones"])
+    zones["a"] = {**zones["a"], "humidity_entity": "sensor.sonoff_h"}
+    hass.config_entries.async_update_entry(c.entry, options={**c.entry.options, "zones": zones})
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=c.entry.entry_id, identifiers={("x", "sonoff")})
+    reg = er.async_get(hass)
+    for uid, eid in (("t", "sensor.sonoff_t"), ("h", "sensor.sonoff_h")):
+        reg.async_get_or_create("sensor", "mqtt", uid, suggested_object_id=eid.split(".")[1], device_id=dev.id)
+    hass.states.async_set("switch.smart_heating_b_reaguj_na_krb", "on")
+    hass.states.async_set("number.smart_heating_a_fve_max_teplota", "26")
+    c._update_config_issues()
+    assert _issues(hass) == {"krb_pv_conflict_a"}
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "krb_pv_conflict_a")
+    assert issue.translation_placeholders == {"zone": "A", "max": "26", "threshold": "25"}
+
+    hass.states.async_set("number.smart_heating_a_fve_max_teplota", "24")   # hranica krbu ostava 25
+    c._update_config_issues()
+    assert _issues(hass) == set()
+
+
+async def test_no_krb_issue_when_no_zone_reacts(hass):
+    c = make(hass, zones=("a",), fireplace_temp_entity="sensor.krb", krb_threshold=25)
+    zones = {"a": {**c.entry.options["zones"]["a"], "external_temp_entity": "sensor.krb"}}
+    hass.config_entries.async_update_entry(c.entry, options={**c.entry.options, "zones": zones})
+    hass.states.async_set("number.smart_heating_a_fve_max_teplota", "26")
+    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "off")
+    c._update_config_issues()
+    assert _issues(hass) == set()
+    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "on")
+    c._update_config_issues()
+    assert _issues(hass) == {"krb_pv_conflict_a"}
+
+
+# ------------------------------------------------ 5. upratanie nastaveni
+
+def test_cleanup_options():
+    out = _cleanup_options({"fireplace_burning_entity": "input_boolean.krb", "pv_auto": True,
+                            "pv_surplus_entity": "input_boolean.fve", "krb_threshold": 25})
+    assert out == {"pv_auto": True, "krb_threshold": 25}
+    keep = _cleanup_options({"pv_auto": False, "pv_surplus_entity": "input_boolean.fve"})
+    assert keep == {"pv_auto": False, "pv_surplus_entity": "input_boolean.fve"}

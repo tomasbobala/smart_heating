@@ -230,6 +230,20 @@ def _hub_schema_dict(current: dict) -> dict:
 HUB_CLEARABLE = (CONF_OUTDOOR_HUMIDITY, CONF_OUTDOOR_PRESSURE)
 
 
+# Kluce zo starsich verzii, ktore kod uz nepouziva - pri ulozeni sa odstrania.
+OBSOLETE_OPTIONS = ("fireplace_burning_entity",)
+
+
+def _cleanup_options(options: dict) -> dict:
+    """Odstrani nepouzivane nastavenia: stare kluce a entitu prebytku FVE, ked
+    kaskadu riadi vykon (pv_auto) - vtedy sa entita prebytku ignoruje."""
+    for key in OBSOLETE_OPTIONS:
+        options.pop(key, None)
+    if options.get(CONF_PV_AUTO):
+        options.pop(CONF_PV_SURPLUS_ENTITY, None)
+    return options
+
+
 def _apply_clears(user_input: dict) -> dict:
     """Vrati vstup bez pomocnych prepinacov clear_* (do options sa neukladaju)."""
     return {k: v for k, v in user_input.items() if not k.startswith("clear_")}
@@ -285,7 +299,7 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
                 if user_input.get(f"clear_{key}"):
                     options.pop(key, None)
             options[OPT_ZONES] = self._zones
-            return self.async_create_entry(title="", data=options)
+            return self.async_create_entry(title="", data=_cleanup_options(options))
 
         schema = vol.Schema(_hub_schema_dict(self.config_entry.options))
         try:
@@ -314,7 +328,7 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
                 options = dict(self.config_entry.options)
                 options[OPT_NUMBER_RANGES] = ranges
                 options[OPT_ZONES] = self._zones
-                return self.async_create_entry(title="", data=options)
+                return self.async_create_entry(title="", data=_cleanup_options(options))
 
         schema = vol.Schema(_number_ranges_schema_dict(self.config_entry.options))
         return self.async_show_form(step_id="number_ranges", data_schema=schema, errors=errors)
@@ -507,4 +521,4 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
     def _save(self):
         options = dict(self.config_entry.options)
         options[OPT_ZONES] = self._zones
-        return self.async_create_entry(title="", data=options)
+        return self.async_create_entry(title="", data=_cleanup_options(options))
