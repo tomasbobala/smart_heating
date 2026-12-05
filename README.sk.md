@@ -43,6 +43,8 @@ má vlastné pravidlá, ale zdieľa spoločné globálne nastavenia.
 
 ## Obsah
 
+- [Kúriť teraz (boost)](#kúriť-teraz-boost)
+- [Úsporné funkcie](#úsporné-funkcie)
 - [Funkcie](#funkcie)
 - [Architektúra](#architektúra)
 - [Rozhodovacia logika — Kúrenie](#rozhodovacia-logika--kúrenie)
@@ -78,6 +80,43 @@ má vlastné pravidlá, ale zdieľa spoločné globálne nastavenia.
 - **Klíma s podlahou:** podlaha sa zapne len keď podľa nameranej rýchlosti klíma cieľ nestihne; panel Nábehy ukazuje kWh na 1 °C klímou a s podlahou. **Hysterézia krbu** (predvolene 1 °C) zabráni preblikávaniu zón okolo hranice.
 - **Vypnutie izby na čas:** ⏻ Vypnúť na karte izby vypne jej kúrenie na 1 h (nastaviteľné), potom sa vráti automatika. Karta ukazuje len aktuálny režim (`mode_buttons: true` vráti tlačidlá Deň / Noc / Min).
 - V nastaveniach je **Návod** so všetkými funkciami (SK / EN).
+
+## Kúriť teraz (boost)
+
+Tlačidlo 🚀 na karte izby hneď zapne kúrenie na zvolenú teplotu (predvolene
+dennú) na 1, 2 alebo 3 h alebo **do ďalšej zmeny rozvrhu**, potom sa izba vráti
+k rozvrhu. Počas boostu karta ukáže cieľ a koniec, „+1 h“ a „Ukončiť boost“.
+Pre automatizácie a mobil: `smart_heating.boost` (`zone_id` alebo
+`climate.smart_heating_<id>`, `temperature`, `minutes` alebo
+`until_next_block`, `override_tariff`, `add`) a `smart_heating.boost_cancel`.
+
+```yaml
+action: smart_heating.boost
+data:
+  zone_id: climate.smart_heating_9b236916
+  temperature: 22.5
+  until_next_block: true
+```
+
+## Úsporné funkcie
+
+Zapínajú sa v Globálnych nastaveniach (alebo v prehľadovej karte, skupina
+**Úspory**) a platia v režime Auto. Každá izba ich môže vypnúť prepínačom
+`switch.smart_heating_<id>_usporne_funkcie`. Ochrana podlahy, krb a
+protimrazová ochrana platia vždy. Čo práve platí a čo sa integrácia naučila,
+je v atribúte `uspory` senzora `sensor.smart_heating_<id>_stav`.
+
+| Funkcia | Čo robí | Nastavenia |
+|---|---|---|
+| Optimálne vypnutie pred nocou | Denný komfort skončí skôr, izba do začiatku noci vychladne najviac o dovolený pokles. Rýchlosť chladnutia sa učí z dobehov. | `eco_dobeh`, `eco_dobeh_max`, `eco_dobeh_pokles` |
+| Kompenzácia prekmitu | Naučí sa, o koľko teplota po vypnutí prestrelí setpoint, a termostatu posiela o toľko nižší setpoint. | `eco_prekmit`, `eco_prekmit_max` |
+| Predhrev pred VT (HDO) | Z prechodov tarifnej entity sa naučí začiatky VT; pred nimi zvýši cieľ a podlaha nahreje zásobu v NT. | `eco_hdo`, `eco_hdo_minuty`, `eco_hdo_plus` |
+| Slnečný deň | Pri slnečnej hodinovej predpovedi ráno kúri menej, teplo dodá FVE. | `eco_weather_entity`, `eco_slnko`, `eco_slnko_znizenie`, `eco_slnko_do`, `eco_slnko_oblacnost` |
+| Mráz z predpovede | Dynamické predkúrenie počíta s najnižšou teplotou na najbližších 12 h. | `eco_mraz` (predvolene zapnuté, potrebuje entitu počasia) |
+| Nikto doma | Keď sú všetky osoby zón preč dlhšie, neplatí predkúrenie ani komfort pri mraze. | `eco_nepritomnost`, `eco_nepritomnost_minuty` |
+| Príchod domov | Osoba s GPS sa blíži domov a je bližšie ako nastavená vzdialenosť → jej izby kúria na komfort. | `eco_prichod`, `eco_prichod_km` |
+| Mierny útlm v mraze | Vonku pod hranicou drží prázdna izba Min + X namiesto plného komfortu. | `eco_mraz_mierny`, `eco_mraz_plus` |
+| Pocitová teplota | Pri vyššej vlhkosti (pocitovo teplejšie) zníži cieľ. | `eco_pocitova`, `eco_pocitova_max` |
 
 ## Funkcie
 

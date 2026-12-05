@@ -73,6 +73,40 @@ PREHEAT_NUMBERS = {
     "preheat_max_lead": (15, 240, 15, "min", 120),   # najviac o tolko skor
     "preheat_margin": (0, 60, 5, "min", 10),         # rezerva navyse
 }
+# ---- Usporne funkcie (Globalne nastavenia, skupina "Uspory" v prehlade) ----
+CONF_ECO_WEATHER = "eco_weather_entity"            # weather entita s hodinovou predpovedou
+# prepinace: kluc -> predvolene (vsetky nove funkcie predvolene vypnute, okrem mrazu z predpovede)
+ECO_SWITCHES = {
+    "eco_dobeh": False,          # optimalne vypnutie pred nocou (dobeh podlahy)
+    "eco_prekmit": False,        # kompenzacia prekmitu (nizsi setpoint podla naucenych dobehov)
+    "eco_hdo": False,            # predhrev v NT pred blokom VT
+    "eco_slnko": False,          # rano kurit menej, ked ma svietit (FVE)
+    "eco_mraz": True,            # dynamicke predkurenie pocita s mrazom z predpovede
+    "eco_nepritomnost": False,   # nikto doma dlhsie -> bez predkurenia a komfortu v mraze
+    "eco_prichod": False,        # osoba sa blizi domov -> komfort vopred
+    "eco_mraz_mierny": False,    # vonku pod hranicou: Min + X namiesto plneho komfortu
+    "eco_pocitova": False,       # pri vyssej vlhkosti nizsi ciel (pocitova teplota)
+}
+# key -> (min, max, step, unit, default)
+ECO_NUMBERS = {
+    "eco_dobeh_max": (0, 180, 15, "min", 60),
+    "eco_dobeh_pokles": (0.1, 1.5, 0.1, "°C", 0.5),
+    "eco_prekmit_max": (0.1, 2.0, 0.1, "°C", 1.0),
+    "eco_hdo_minuty": (15, 180, 15, "min", 60),
+    "eco_hdo_plus": (0.5, 3.0, 0.5, "°C", 1.0),
+    "eco_slnko_znizenie": (0.5, 3.0, 0.5, "°C", 1.0),
+    "eco_slnko_do": (8, 14, 1, "h", 11),
+    "eco_slnko_oblacnost": (10, 90, 10, "%", 40),
+    "eco_nepritomnost_minuty": (15, 720, 15, "min", 60),
+    "eco_prichod_km": (1, 50, 1, "km", 10),
+    "eco_mraz_plus": (0, 4, 0.5, "°C", 1.0),
+    "eco_pocitova_max": (0.1, 1.5, 0.1, "°C", 0.5),
+}
+ECO_STORE_VERSION = 1
+ECO_FORECAST_INTERVAL_MIN = 30
+ECO_ARRIVAL_HOLD_MIN = 30        # ako dlho plati "blizi sa domov" po poslednom priblizeni
+ECO_ARRIVAL_MIN_DELTA_KM = 0.3   # najmensie priblizenie, ktore sa pocita
+
 HUB_EXTRA_NUMBERS = {**METER_NUMBERS, **PREHEAT_NUMBERS}
 HDD_BASE_TEMP = 18.0     # zaklad stupnodni (°C)
 # Vlhkost (len sledovanie, regulacia zatial nie)
@@ -273,6 +307,8 @@ SWITCH_DEFS = {
     "dynamicke_predkurenie": ("Dynamicke predkurenie podla nabehu", "mdi:home-thermometer", False),
     # Rucna zmena na termostate/klime/rele -> automatika na chvilu nic neposiela
     "rucne_prevzatie": ("Rucne prevzatie termostatu", "mdi:hand-back-right", True),
+    # Usporne funkcie (zapinaju sa v Globalnych nastaveniach) plati pre tuto zonu
+    "usporne_funkcie": ("Usporne funkcie", "mdi:leaf", True),
 }
 AC_SWITCH_DEFS = {
     "pouzit_pevny_ac_setpoint": (

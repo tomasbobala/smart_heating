@@ -7,6 +7,16 @@ LANG_AUTO = "auto"
 TEXTS: dict[str, dict[str, str]] = {
     # --- manual/auto reasons ---
     "reason_boost": {"en": "Boost active", "sk": "Boost aktívny"},
+    "reason_eco_arrival": {"en": "Auto: coming home - warming up", "sk": "Auto: príchod domov - nahrieva sa"},
+    "reason_eco_dobeh": {"en": "Auto: optimal stop - the room coasts until night ({time})",
+                         "sk": "Auto: optimálne vypnutie - izba dobehne do noci ({time})"},
+    "reason_eco_away": {"en": "Auto: nobody home - setback (Min)", "sk": "Auto: nikto doma - útlm (Min)"},
+    "reason_eco_cold_mild": {"en": "Auto: below outdoor threshold - mild setback {t}°C",
+                             "sk": "Auto: vonku pod hranicou - mierny útlm {t} °C"},
+    "eco_suffix": {"en": " · saving: {parts}", "sk": " · úspora: {parts}"},
+    "eco_part_felt": {"en": "felt −{v}°", "sk": "pocitová −{v}°"},
+    "eco_part_sun": {"en": "sunny day −{v}°", "sk": "slnečno −{v}°"},
+    "eco_part_hdo": {"en": "pre-heat before high tariff {time} +{v}°", "sk": "predhrev pred VT {time} +{v}°"},
     "reason_boost_until": {"en": "Boost: {temp}°C until {time}", "sk": "Boost: {temp} °C do {time}"},
     "reason_off_mode": {"en": "Off mode", "sk": "Režim Vypnuté"},
     "reason_manual_day": {"en": "Manual mode: Day", "sk": "Manuálny režim Deň"},

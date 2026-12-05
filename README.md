@@ -43,6 +43,8 @@ zone has its own rules but shares common global settings.
 
 ## Contents
 
+- [Heat now (boost)](#heat-now-boost)
+- [Savings](#savings)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Decision logic - Heating](#decision-logic---heating)
@@ -78,6 +80,36 @@ zone has its own rules but shares common global settings.
 - **AC with floor:** the floor joins only when the measured AC warm-up rate wouldn't reach the target in time; the Warm-ups panel shows kWh per 1 °C with the AC and with the floor. **Fireplace hysteresis** (default 1 °C) stops zones flapping around the threshold.
 - **Turn a room off for a while:** ⏻ Turn off on the room card switches its heating off for 1 h (configurable), then automation resumes. The card shows only the current mode (`mode_buttons: true` brings back the Day / Night / Min buttons).
 - The settings panel has a **Guide** with all features explained (SK / EN).
+
+## Heat now (boost)
+
+The 🚀 button on the room card switches heating on at once to a chosen
+temperature (default: day temperature) for 1, 2 or 3 h or **until the next
+schedule change**, then the room returns to its schedule. While it runs the card
+shows target and end, "+1 h" and "End boost". For automations and the phone:
+`smart_heating.boost` (`zone_id` or `climate.smart_heating_<id>`,
+`temperature`, `minutes` or `until_next_block`, `override_tariff`, `add`) and
+`smart_heating.boost_cancel`.
+
+## Savings
+
+Switched on in Global settings (or in the overview card, group **Savings**);
+they apply in Auto mode. Each room can opt out with
+`switch.smart_heating_<id>_usporne_funkcie`. Floor protection, fireplace and
+frost protection always apply. What applies now and what was learned is in the
+`uspory` attribute of `sensor.smart_heating_<id>_stav`.
+
+| Feature | What it does | Settings |
+|---|---|---|
+| Optimal stop before night | Daytime comfort ends earlier; the room cools by at most the allowed drop by the start of night. Cooling rate learned from coasts. | `eco_dobeh`, `eco_dobeh_max`, `eco_dobeh_pokles` |
+| Overshoot compensation | Learns how far the temperature overshoots after switching off and sends a setpoint lower by that. | `eco_prekmit`, `eco_prekmit_max` |
+| Pre-heat before high tariff (HDO) | Learns high-tariff start times from the tariff entity; raises the target before them so the floor stores heat at the low rate. | `eco_hdo`, `eco_hdo_minuty`, `eco_hdo_plus` |
+| Sunny day | With a sunny hourly forecast it heats less in the morning; solar supplies the heat. | `eco_weather_entity`, `eco_slnko`, `eco_slnko_znizenie`, `eco_slnko_do`, `eco_slnko_oblacnost` |
+| Forecast frost | Dynamic pre-heat uses the lowest temperature in the next 12 h. | `eco_mraz` (on by default, needs a weather entity) |
+| Nobody home | When all people of the zones are away longer, no pre-heating and no comfort in frost. | `eco_nepritomnost`, `eco_nepritomnost_minuty` |
+| Coming home | A person with GPS approaches and is closer than the distance → their rooms heat to comfort. | `eco_prichod`, `eco_prichod_km` |
+| Mild setback in frost | Below the outdoor threshold an empty room keeps Min + X instead of full comfort. | `eco_mraz_mierny`, `eco_mraz_plus` |
+| Felt temperature | With higher humidity (feels warmer) it lowers the target. | `eco_pocitova`, `eco_pocitova_max` |
 
 ## Features
 

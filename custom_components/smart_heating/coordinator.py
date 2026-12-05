@@ -19,7 +19,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import comfort, i18n, weekly
+from . import comfort, eco, i18n, weekly
 from .schedule import next_schedule_change
 from .const import (
     CONF_HUMIDITY_ENTITY,
@@ -84,6 +84,13 @@ from .const import (
     CONF_POWER_ENTITIES,
     CONF_RADIATOR_ENTITY,
     CONF_TARIFF_ENTITY,
+    CONF_ECO_WEATHER,
+    ECO_ARRIVAL_HOLD_MIN,
+    ECO_ARRIVAL_MIN_DELTA_KM,
+    ECO_FORECAST_INTERVAL_MIN,
+    ECO_NUMBERS,
+    ECO_STORE_VERSION,
+    ECO_SWITCHES,
     CONF_USE_FIREPLACE_GUARD,
     CONF_USE_FIXED_AC_SETPOINT,
     CONF_USE_FLOOR_MIN,
@@ -235,6 +242,15 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._weekly_store = Store(hass, 1, f"{DOMAIN}.weekly.{entry.entry_id}")
         self._weekly: dict = {"week": None, "faults": {}}
         self._unsub_weekly = None
+        # usporne funkcie: naucene dobehy (prekmit, chladnutie) a zaciatky VT (HDO)
+        self._eco_store = Store(hass, ECO_STORE_VERSION, f"{DOMAIN}.eco.{entry.entry_id}")
+        self._eco_data: dict = {"coast": {}, "hdo": []}
+        self._eco_ctx: dict = {}
+        self._forecast_summary: dict | None = None
+        self._forecast_at: datetime | None = None
+        self._person_anchor: dict[str, float] = {}     # osoba -> vzdialenost pri poslednej zmene (km)
+        self._arriving: dict[str, datetime] = {}       # osoba -> do kedy plati "blizi sa domov"
+        self._house_away_since: datetime | None = None
 
     @callback
     def async_add_fast_listener(self, update_callback) -> callable:
@@ -280,6 +296,11 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             self._weekly = await self._weekly_store.async_load() or {"week": None, "faults": {}}
         except Exception:  # noqa: BLE001
             self._weekly = {"week": None, "faults": {}}
+        try:
+            loaded = await self._eco_store.async_load() or {}
+            self._eco_data = {"coast": loaded.get("coast") or {}, "hdo": loaded.get("hdo") or []}
+        except Exception:  # noqa: BLE001
+            self._eco_data = {"coast": {}, "hdo": []}
         self.data = self._compute()
         self._update_config_issues()
         self._track_entities()
@@ -676,6 +697,224 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         rt.pop("boost_override_tariff", None)
         await self.async_recompute_and_apply()
 
+    # ---------------------------------------------------------------- usporne funkcie
+
+    def _eco_on(self, key: str) -> bool:
+        return bool(self.entry.options.get(key, ECO_SWITCHES[key]))
+
+    def _eco_num(self, key: str) -> float:
+        try:
+            return float(self.entry.options.get(key, ECO_NUMBERS[key][4]))
+        except (TypeError, ValueError):
+            return float(ECO_NUMBERS[key][4])
+
+    def _eco_save(self) -> None:
+        self._eco_store.async_delay_save(lambda: self._eco_data, 60)
+
+    def _coast_records(self, zone_id: str) -> list[dict]:
+        return self._eco_data.setdefault("coast", {}).get(zone_id, [])
+
+    def _house_presence(self) -> tuple[list[str], list[str]]:
+        persons, manual = [], []
+        for zone in self.zones.values():
+            for p in zone.get(CONF_PRESENCE_ENTITIES, []):
+                if p not in persons:
+                    persons.append(p)
+            for p in zone.get(CONF_MANUAL_PRESENCE_ENTITIES, []):
+                if p not in manual:
+                    manual.append(p)
+        return persons, manual
+
+    def _eco_context(self, tariff_ok: bool) -> dict:
+        """Spolocne vstupy uspornych funkcii pre jeden prepocet: neprítomnost celeho domu,
+        osoby blizace sa domov, dalsi zaciatok VT (HDO) a suhrn predpovede pocasia."""
+        now = dt_util.now()
+        opt = self.entry.options
+        ctx: dict = {"forecast": self._forecast_summary, "arriving": set(), "house_away": False}
+
+        # HDO: zapamataj si prechody NT -> VT (tarifa on -> off), z nich sa ucia casy VT
+        if opt.get(CONF_TARIFF_ENTITY):
+            prev = self._global_rt.get("tariff_prev")
+            if prev is True and not tariff_ok:
+                self._eco_data["hdo"] = eco.hdo_prune(list(self._eco_data.get("hdo", [])) + [now.isoformat()], now)
+                self._eco_save()
+            self._global_rt["tariff_prev"] = tariff_ok
+            ctx["hdo_next"] = eco.hdo_next_start(self._eco_data.get("hdo", []), dt_util.as_local(now))
+
+        persons, manual = self._house_presence()
+        if persons or manual:
+            home = any(self.hass.states.is_state(p, "home") for p in persons) or any(
+                self.hass.states.is_state(p, "on") for p in manual)
+            if home:
+                self._house_away_since = None
+            elif self._house_away_since is None:
+                self._house_away_since = now
+            since = self._house_away_since
+            ctx["away_since"] = since.isoformat() if since else None
+            ctx["house_away"] = since is not None and (now - since).total_seconds() / 60 >= self._eco_num(
+                "eco_nepritomnost_minuty")
+        if self._eco_on("eco_prichod"):
+            ctx["arriving"] = self._arrivals(persons, now)
+        return ctx
+
+    def _arrivals(self, persons: list[str], now: datetime) -> set[str]:
+        """Osoby, ktore sa blizia domov: vzdialenost pod eco_prichod_km a klesla aspon
+        o ECO_ARRIVAL_MIN_DELTA_KM od poslednej zaznamenanej zmeny. Plati ECO_ARRIVAL_HOLD_MIN."""
+        lat0, lon0 = self.hass.config.latitude, self.hass.config.longitude
+        limit = self._eco_num("eco_prichod_km")
+        for p in persons:
+            st = self.hass.states.get(p)
+            if st is None or st.state == "home":
+                self._person_anchor.pop(p, None)
+                self._arriving.pop(p, None)
+                continue
+            lat, lon = st.attributes.get("latitude"), st.attributes.get("longitude")
+            if lat is None or lon is None or lat0 is None or lon0 is None:
+                continue
+            dist = eco.haversine_km(float(lat0), float(lon0), float(lat), float(lon))
+            anchor = self._person_anchor.get(p)
+            if anchor is None:
+                self._person_anchor[p] = dist
+            elif anchor - dist >= ECO_ARRIVAL_MIN_DELTA_KM:
+                self._person_anchor[p] = dist
+                if dist <= limit:
+                    self._arriving[p] = now + timedelta(minutes=ECO_ARRIVAL_HOLD_MIN)
+            elif dist - anchor >= ECO_ARRIVAL_MIN_DELTA_KM:
+                self._person_anchor[p] = dist
+                self._arriving.pop(p, None)          # vzdaluje sa
+            if dist > limit:
+                self._arriving.pop(p, None)
+        return {p for p, until in self._arriving.items() if until > now}
+
+    def _eco_adjust(self, zone_id: str, zdata: dict, tariff_ok: bool) -> None:
+        """Upravy ciela v Auto rezime pri kureni: pocitova teplota (-), slnecny den (-),
+        predhrev pred VT (+) a kompenzacia prekmitu (nizsi setpoint zariadenia)."""
+        info = zdata.setdefault("eco", {"povolene": True})
+        zdata["setpoint_offset"] = 0.0
+        ctx = self._eco_ctx or {}
+        now = dt_util.as_local(dt_util.now())
+        if ctx.get("hdo_next"):
+            info["hdo_dalsi_vt"] = ctx["hdo_next"].isoformat()
+        fc = ctx.get("forecast")
+        if fc:
+            info["predpoved"] = {
+                "slnecno": eco.sunny_day(fc, self._eco_num("eco_slnko_oblacnost")),
+                "oblacnost": None if fc.get("clouds") is None else round(fc["clouds"]),
+                "min_teplota": fc.get("min_temp"),
+            }
+        records = self._coast_records(zone_id)
+        learned = eco.overshoot_offset(records, self._eco_num("eco_prekmit_max"))
+        info["prekmit"] = learned
+        info["dobehy"] = len(records)
+        if not info.get("povolene") or zdata.get("season") != SEASON_KURENIE:
+            return
+        target = zdata.get("target_temperature")
+        active = (
+            zdata.get("heating_allowed") and target is not None
+            and not zdata.get("boost_active") and not zdata.get("pv_active") and not zdata.get("emergency_active")
+        )
+        if not active:
+            return
+        if self._eco_on("eco_prekmit") and learned and not zdata.get("floor_guard"):
+            zdata["setpoint_offset"] = learned
+            info["prekmit_korekcia"] = learned
+        if zdata.get("mode") != MODE_AUTO or zdata.get("effective_mode") not in (MODE_DEN, MODE_NOC):
+            return
+        new = float(target)
+        parts = []
+        if self._eco_on("eco_pocitova"):
+            felt, cur = zdata.get("felt_temperature"), zdata.get("current_temperature")
+            if felt is not None and cur is not None and felt > cur:
+                corr = round(min(self._eco_num("eco_pocitova_max"), felt - cur), 1)
+                if corr >= 0.1:
+                    new -= corr
+                    info["pocitova"] = -corr
+                    parts.append(self._t("eco_part_felt", v=f"{corr:g}"))
+        if (
+            self._eco_on("eco_slnko") and now.hour < self._eco_num("eco_slnko_do")
+            and eco.sunny_day(fc, self._eco_num("eco_slnko_oblacnost"))
+            and self._state_bool(switch_entity_id(zone_id, "vyuzi_fve_prebytok"), True)
+        ):
+            drop = self._eco_num("eco_slnko_znizenie")
+            new -= drop
+            info["slnko"] = -drop
+            parts.append(self._t("eco_part_sun", v=f"{drop:g}"))
+        nxt = ctx.get("hdo_next")
+        if self._eco_on("eco_hdo") and tariff_ok and nxt is not None:
+            minutes = (nxt - now).total_seconds() / 60
+            if 0 < minutes <= self._eco_num("eco_hdo_minuty"):
+                plus = self._eco_num("eco_hdo_plus")
+                new += plus
+                info["hdo"] = plus
+                parts.append(self._t("eco_part_hdo", v=f"{plus:g}", time=nxt.strftime("%H:%M")))
+        min_t = zdata.get("min_temp")
+        if min_t is not None:
+            new = max(new, float(min_t))
+        new = round(new, 1)
+        if parts and abs(new - float(target)) >= 0.05:
+            zdata["target_temperature"] = new
+            zdata["reason"] = f"{zdata.get('reason', '')}{self._t('eco_suffix', parts=', '.join(parts))}"
+
+    def _device_setpoint(self, zdata: dict, target):
+        """Setpoint pre zariadenie: ciel zony mínus naucený prekmit (kompenzacia)."""
+        off = zdata.get("setpoint_offset") or 0
+        if target is None or not off:
+            return target
+        return round(float(target) - off, 1)
+
+    def _coast_track(self, zone_id: str, zdata: dict) -> None:
+        """Dobeh po vypnuti kurenia: vrchol nad setpointom (prekmit) a rychlost chladnutia."""
+        rt = self._rt(zone_id)
+        now = dt_util.now()
+        act = zdata.get("actual_action")
+        prev = rt.get("coast_prev_action")
+        rt["coast_prev_action"] = act
+        cur = zdata.get("current_temperature")
+        run = rt.get("coast")
+        if zdata.get("season") != SEASON_KURENIE or cur is None:
+            rt["coast"] = None
+            return
+        cur = float(cur)
+        if run is None:
+            sp = self._device_setpoint(zdata, zdata.get("target_temperature"))
+            if (
+                prev == "heating" and act != "heating" and zdata.get("heating_allowed") and sp is not None
+                and not zdata.get("pv_active") and not zdata.get("floor_guard")
+            ):
+                rt["coast"] = eco.coast_start(now, cur, float(sp), zdata.get("outdoor_temperature"))
+            return
+        timeout = (now - run["start"]).total_seconds() >= eco.COAST_MAX_HOURS * 3600
+        if act == "heating" or timeout or zdata.get("pv_active"):
+            rec = eco.coast_finish(run)
+            if rec:
+                rows = self._eco_data.setdefault("coast", {}).setdefault(zone_id, [])
+                rows.append(rec)
+                del rows[:-eco.COAST_KEEP]
+                self._eco_save()
+            rt["coast"] = None
+            return
+        eco.coast_update(run, now, cur)
+
+    async def _refresh_forecast(self) -> None:
+        """Hodinova predpoved (weather.get_forecasts) raz za ECO_FORECAST_INTERVAL_MIN."""
+        ent = self.entry.options.get(CONF_ECO_WEATHER)
+        if not ent or not (self._eco_on("eco_slnko") or self._eco_on("eco_mraz")):
+            self._forecast_summary = None
+            return
+        now = dt_util.now()
+        if self._forecast_at and now - self._forecast_at < timedelta(minutes=ECO_FORECAST_INTERVAL_MIN):
+            return
+        self._forecast_at = now
+        try:
+            resp = await self.hass.services.async_call(
+                "weather", "get_forecasts", {"entity_id": ent, "type": "hourly"},
+                blocking=True, return_response=True,
+            )
+            forecast = ((resp or {}).get(ent) or {}).get("forecast") or []
+            self._forecast_summary = eco.forecast_summary(forecast, dt_util.as_local(now))
+        except Exception as err:  # noqa: BLE001 - predpoved je len doplnok
+            _LOGGER.debug("Predpoved pocasia %s sa nepodarilo nacitat: %s", ent, err)
+
     # ---------------------------------------------------------------- stav helpers
 
     def _state_float(self, entity_id: str | None, default: float | None = None):
@@ -743,6 +982,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             pv_surplus = False
             pv_allowed = {}
 
+        self._eco_ctx = self._eco_context(tariff_ok)
         zones_data = {
             zone_id: self._compute_zone(
                 zone_id, zone, tariff_ok, holiday_active, emergency_temp,
@@ -778,6 +1018,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                     zdata.setdefault(key, prev[key])
             zdata["warmup_rate"], zdata["warmup_count"] = self._warmup_summary(zone_id)
             zdata.update(self._humidity_info(zone_id, self.zones[zone_id], zdata, outdoor, outdoor_rh))
+            self._eco_adjust(zone_id, zdata, tariff_ok)
 
         self._process_global_notifications(tariff_ok, holiday_active, zones_data)
 
@@ -969,6 +1210,19 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             self.hass.states.is_state(p, "on") for p in zone.get(CONF_MANUAL_PRESENCE_ENTITIES, [])
         )
 
+        # --- usporne funkcie (zapinaju sa globalne, zona ich moze vypnut prepinacom) ---
+        ctx = self._eco_ctx or {}
+        zone_eco = self._state_bool(switch_entity_id(zone_id, "usporne_funkcie"), True)
+        eco_info: dict = {"povolene": zone_eco}
+        arriving = False
+        if zone_eco and self._eco_on("eco_prichod") and ctx.get("arriving") and not presence:
+            persons = [p for p in zone.get(CONF_PRESENCE_ENTITIES, []) if not p.startswith("input_")]
+            if not persons or set(persons) & ctx["arriving"]:
+                presence = arriving = True
+        eco_info["prichod"] = arriving
+        house_away = bool(zone_eco and self._eco_on("eco_nepritomnost") and ctx.get("house_away") and not presence)
+        eco_info["nepritomnost"] = house_away
+
         predkurenie_povolene = self._state_bool(switch_entity_id(zone_id, "predkurenie_povolene"), True)
         predkurenie_od = self._state_time(time_entity_id(zone_id, "predkurenie_od"), TIME_DEFS["predkurenie_od"][1])
         predkurenie_do = self._state_time(time_entity_id(zone_id, "predkurenie_do"), TIME_DEFS["predkurenie_do"][1])
@@ -977,14 +1231,40 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         )
         # Dynamicke predkurenie: zaciatok dna (ked je niekto doma) a predkurenia pred prichodom
         # sa posunu skor o naucenu dobu nabehu - aby bolo teplo uz v case zaciatku.
+        # predpoved mrazu: nabeh sa odhadne pre najnizsiu teplotu v najblizsich hodinach
+        outdoor_pre = outdoor
+        fc = ctx.get("forecast") or {}
+        if zone_eco and self._eco_on("eco_mraz") and fc.get("min_temp") is not None and outdoor is not None:
+            if fc["min_temp"] < outdoor:
+                outdoor_pre = fc["min_temp"]
+                eco_info["mraz_predpoved"] = fc["min_temp"]
         dyn = self._dynamic_preheat(
-            zone_id, current_temp, den, outdoor, den_od, predkurenie_od,
-            predkurenie_povolene and weekday < 5, presence,
+            zone_id, current_temp, den, outdoor_pre, den_od, predkurenie_od,
+            predkurenie_povolene and weekday < 5 and not house_away, presence,
         )
         if dyn["day_early"] and not is_day:
             is_day, comfort_target, comfort_mode = True, den, MODE_DEN
         if dyn["preheat_early"]:
             preheat_active = True
+        if house_away:
+            preheat_active = False          # nikto doma dlhsie - predkurenie pre prazdny dom nie
+
+        # optimalne vypnutie: denny komfort skonci skor, podlaha/izba dobehne do noci
+        dobeh_until = None
+        if zone_eco and self._eco_on("eco_dobeh") and mode == MODE_AUTO and is_day and not dyn["day_early"] and noc < den:
+            rate = eco.cooling_rate(self._coast_records(zone_id), outdoor)
+            max_min = self._eco_num("eco_dobeh_max")
+            lead = eco.optimal_stop_lead(rate, self._eco_num("eco_dobeh_pokles"), max_min, max_min / 2)
+            eco_info["dobeh_min"] = lead
+            eco_info["chladnutie_c_h"] = round(rate, 2) if rate is not None else None
+            now_dt = dt_util.now()
+            noc_dt = now_dt.replace(hour=noc_od.hour, minute=noc_od.minute, second=0, microsecond=0)
+            if noc_dt <= now_dt:
+                noc_dt += timedelta(days=1)
+            if 0 < (noc_dt - now_dt).total_seconds() / 60 <= lead:
+                is_day, comfort_target, comfort_mode = False, noc, MODE_NOC
+                dobeh_until = noc_dt
+        eco_info["dobeh"] = dobeh_until is not None
         warmup_ctx = (
             "predkurenie" if preheat_active and not presence
             else "rano" if dyn["day_early"] or (is_day and 0 <= _minutes_since(now_t, den_od) < 180)
@@ -997,6 +1277,11 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         cold_outdoor_active = (
             outdoor is not None and vonkajsia_hranica is not None and outdoor <= vonkajsia_hranica
         )
+        if house_away:
+            cold_outdoor_active = False     # mraz: prazdny dom drzi Min (nudzova ochrana plati dalej)
+        cold_target = None
+        if zone_eco and self._eco_on("eco_mraz_mierny"):
+            cold_target = min(comfort_target, (min_temp or 0) + self._eco_num("eco_mraz_plus"))
 
         boost_until = rt.get("boost_until")
         boost_active = boost_until is not None and dt_util.now() < boost_until
@@ -1013,7 +1298,15 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         target, heating_allowed, reason, effective_mode = self._resolve_target(
             mode, den, noc, min_temp, mraz, comfort_target, comfort_mode,
             presence, preheat_active, cold_outdoor_active, holiday_active, boost_active,
+            cold_outdoor_target=cold_target,
         )
+        if mode == MODE_AUTO and not boost_active and not holiday_active:
+            if arriving:
+                reason = self._t("reason_eco_arrival")
+            elif dobeh_until is not None and (presence or preheat_active):
+                reason = self._t("reason_eco_dobeh", time=noc_od.strftime("%H:%M"))
+            elif house_away and effective_mode == MODE_MIN:
+                reason = self._t("reason_eco_away")
         if boost_active:
             target = boost_target
             effective_mode = MODE_DEN
@@ -1203,6 +1496,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "pv_active": pv_active,
             "tariff_blocked": tariff_blocked,
             "boost_active": boost_active,
+            "eco": eco_info,
+            "min_temp": min_temp,
             "boost_until": boost_until.isoformat() if boost_active else None,
             "boost_target": boost_target if boost_active else None,
             "release_control": release_control,
@@ -1304,6 +1599,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
     def _resolve_target(
         self, mode, den, noc, min_temp, mraz, comfort_target, comfort_mode,
         presence, preheat_active, cold_outdoor_active, holiday_active, boost_active,
+        cold_outdoor_target=None,
     ):
         """Vrati (target, heating_allowed, reason, effective_mode) - BEZ tarify/floor/krb/emergency,
         tie sa aplikuju az v _compute_zone ako vrstvy nad vysledkom tejto funkcie."""
@@ -1330,6 +1626,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         if preheat_active:
             return comfort_target, True, self._t("reason_auto_preheat", mode=comfort_mode_label), comfort_mode
         if cold_outdoor_active:
+            if cold_outdoor_target is not None and cold_outdoor_target < comfort_target:
+                # mierny utlm v mraze: Min + X namiesto plneho komfortu pre prazdnu izbu
+                return cold_outdoor_target, True, self._t(
+                    "reason_eco_cold_mild", t=f"{cold_outdoor_target:g}"), MODE_MIN
             return comfort_target, True, self._t("reason_auto_cold_outdoor", mode=comfort_mode_label), comfort_mode
         return min_temp, True, self._t("reason_auto_away"), MODE_MIN
 
@@ -1566,7 +1866,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 guard = bool(zdata.get("floor_guard")) and zdata["heating_allowed"]
                 # Min. teplota podlahy: termostat dostane max. podlahy ako setpoint, aby
                 # kuril aj ked je vzduch teply; hranice drzi nasa hystereza.
-                setpoint = zdata.get("floor_max") if guard else zdata["target_temperature"]
+                setpoint = zdata.get("floor_max") if guard else self._device_setpoint(zdata, zdata["target_temperature"])
                 await self._apply_device(zdata["climate_entity"], zdata["device_mode"], setpoint)
                 zdata["heat_source"] = (
                     self._t("source_floor_min") if guard
@@ -1580,6 +1880,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         for zone_id, zdata in self.data["zones"].items():
             self._diag_dynamic_and_notify(zone_id, zdata)
             self._warmup_track(zone_id, zdata)
+            self._coast_track(zone_id, zdata)
 
         # _apply_* vyssie MENI data (napr. heat_source), ktore uz boli raz oznamene
         # entitam pri poslednom self.async_set_updated_data(). Bez tohto volania by
@@ -1643,7 +1944,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         ac_entity = zdata["ac_entity"]
         floor_entity = zdata["climate_entity"]
         heating_allowed = zdata["heating_allowed"]
-        target = zdata["target_temperature"]
+        target = self._device_setpoint(zdata, zdata["target_temperature"])
         current_temp = zdata["current_temperature"]
         rt = self._rt(zone_id)
 
@@ -2112,6 +2413,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
     async def _fast_tick(self, _now=None) -> None:
         """Kazdych 30 s: kaskada FVE, energia z FVE a prepocet len pri zmene stavu meracov."""
+        await self._refresh_forecast()
         expired = [z for z in self.zones if self._rt(z).get("off_until") and not self._zone_off_active(z)]
         for zone_id in expired:
             self._rt(zone_id).pop("off_until", None)   # vypnutie skoncilo - spat na automatiku
@@ -2286,7 +2588,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         hyst = self._state_float(
             number_entity_id(zone_id, "radiator_hysterezia"), RADIATOR_NUMBER_DEFS["radiator_hysterezia"][4]
         ) or 0.0
-        cur, tgt = zdata["current_temperature"], zdata["target_temperature"]
+        cur, tgt = zdata["current_temperature"], self._device_setpoint(zdata, zdata["target_temperature"])
         if cur is None or tgt is None:
             rt["rad_on"] = False  # bez teploty vzduchu rele naslepo nezapiname
         elif cur >= tgt:

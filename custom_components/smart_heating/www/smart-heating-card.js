@@ -23,7 +23,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "0.29.0b3";
+const CARD_VERSION = "0.29.0b4";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -348,6 +348,37 @@ const I18N = {
   of_preheat_margin: { en: "…margin", sk: "…rezerva" },
   ov_grp_meters: { en: "Meters", sk: "Merače" },
   ov_grp_preheat: { en: "Dynamic preheat", sk: "Dynamické predkúrenie" },
+  ov_grp_eco: { en: "Savings", sk: "Úspory" },
+  of_eco_dobeh: { en: "Optimal stop before night", sk: "Optimálne vypnutie pred nocou" },
+  of_eco_dobeh_max: { en: "…at most earlier", sk: "…najviac skôr o" },
+  of_eco_dobeh_pokles: { en: "…allowed drop by night", sk: "…dovolený pokles do noci" },
+  of_eco_prekmit: { en: "Overshoot compensation", sk: "Kompenzácia prekmitu" },
+  of_eco_prekmit_max: { en: "…at most", sk: "…najviac" },
+  of_eco_hdo: { en: "Pre-heat before high tariff (HDO)", sk: "Predhrev pred VT (HDO)" },
+  of_eco_hdo_minuty: { en: "…minutes before", sk: "…minút pred VT" },
+  of_eco_hdo_plus: { en: "…raise target by", sk: "…zvýšiť cieľ o" },
+  of_eco_slnko: { en: "Heat less on a sunny morning", sk: "Ráno menej, keď bude slnečno" },
+  of_eco_slnko_znizenie: { en: "…lower by", sk: "…znížiť o" },
+  of_eco_slnko_do: { en: "…until hour", sk: "…do hodiny" },
+  of_eco_slnko_oblacnost: { en: "…max. cloud cover", sk: "…max. oblačnosť" },
+  of_eco_mraz: { en: "Pre-heat counts with forecast frost", sk: "Predkúrenie počíta s mrazom z predpovede" },
+  of_eco_nepritomnost: { en: "Nobody home: no pre-heat", sk: "Nikto doma: bez predkúrenia" },
+  of_eco_nepritomnost_minuty: { en: "…after", sk: "…po" },
+  of_eco_prichod: { en: "Comfort when coming home (GPS)", sk: "Komfort pri príchode domov (GPS)" },
+  of_eco_prichod_km: { en: "…distance", sk: "…vzdialenosť" },
+  of_eco_mraz_mierny: { en: "Mild setback in frost (Min + X)", sk: "Mierny útlm v mraze (Min + X)" },
+  of_eco_mraz_plus: { en: "…Min +", sk: "…Min +" },
+  of_eco_pocitova: { en: "Felt temperature (humidity)", sk: "Pocitová teplota (vlhkosť)" },
+  of_eco_pocitova_max: { en: "…at most", sk: "…najviac" },
+  toggle_eco: { en: "Savings (global settings)", sk: "Úsporné funkcie (globálne nastavenia)" },
+  eco_info_overshoot: { en: "overshoot {v}° ({n} coasts)", sk: "prekmit {v}° ({n} dobehov)" },
+  eco_info_learning: { en: "learning: {n} of 3 coasts", sk: "učí sa: {n} z 3 dobehov" },
+  eco_info_cool: { en: "cools {v}°/h", sk: "chladne {v}°/h" },
+  eco_info_stop: { en: "optimal stop {m} min before night", sk: "vypnutie {m} min pred nocou" },
+  eco_info_hdo: { en: "next high tariff {t}", sk: "ďalšia VT {t}" },
+  badge_eco_sp: { en: "Setpoint −{v}° (overshoot)", sk: "Setpoint −{v}° (prekmit)" },
+  badge_eco_arrival: { en: "Coming home", sk: "Príchod domov" },
+  badge_eco_away: { en: "Nobody home", sk: "Nikto doma" },
   cons_standby: { en: "standby", sk: "pohot." },
   cons_standby_today: { en: "AC standby {kwh}", sk: "klíma v pohotovosti {kwh}" },
   wu_btn: { en: "Warm-ups", sk: "Nábehy" },
@@ -542,6 +573,14 @@ const HELP = {
       "Min. teplota podlahy (prepínač Udržiavať min. teplotu podlahy) drží podlahu teplú aj pri teplom vzduchu." ] },
     { k: "meters", t: "Merače, spotreba a štatistiky", p: [
       "Pri izbe nastav merače príkonu a energie po zdrojoch (podlaha, klíma, radiátor). Karta potom ukazuje príkon a spotrebu za dnes, tlačidlo Štatistiky prehľad za deň, týždeň a mesiac. Kontrola meračov upozorní, keď zdroj hlási kúrenie, ale ťahá 0 W, alebo ťahá, hoci má byť vypnutý." ] },
+    { k: "eco", t: "Úspory", p: [
+      "Úsporné funkcie sa zapínajú tu v skupine Úspory a platia v režime Auto; každá izba ich môže vypnúť prepínačom Úsporné funkcie. Ochrana podlahy, krb a protimrazová ochrana platia vždy.",
+      "Optimálne vypnutie: denný komfort skončí skôr (najviac o nastavené minúty), aby izba do začiatku noci vychladla najviac o dovolený pokles. Rýchlosť chladnutia sa učí z dobehov po vypnutí kúrenia; kým nie sú 3 dobehy, použije sa polovica maxima.",
+      "Kompenzácia prekmitu: podlaha po vypnutí ešte hreje a teplota prestrelí cieľ. Integrácia sa naučí medián prekmitu a termostatu posiela o toľko nižší setpoint (najviac nastavené maximum). Učí sa vždy, uplatní sa až po zapnutí.",
+      "Predhrev pred VT: integrácia si zapamätá, kedy tarifná entita prechádza z NT do VT (čas sa musí zopakovať aspoň v 2 dňoch). Pred ďalším blokom VT zvýši cieľ, podlaha nahreje zásobu za lacnú tarifu.",
+      "Počasie (nastav entitu počasia vo všetkých nastaveniach integrácie): pri slnečnej predpovedi ráno kúri menej, teplo dodá FVE; dynamické predkúrenie počíta s najnižšou teplotou na najbližších 12 h.",
+      "Nikto doma: keď sú všetky osoby zo zón preč dlhšie ako nastavený čas, neplatí predkúrenie ani komfort pri mraze (zostáva Min). Príchod domov: keď sa osoba s GPS blíži domov a je bližšie ako nastavená vzdialenosť, izby s touto osobou začnú kúriť na komfort.",
+      "Mierny útlm v mraze: pri vonkajšej teplote pod hranicou prázdna izba drží Min + X namiesto plného komfortu. Pocitová teplota: pri vyššej vlhkosti je pocitovo teplejšie, cieľ sa zníži najviac o nastavenú hodnotu." ] },
     { k: "modes", t: "Režimy, predkúrenie a boost", p: [
       "Auto riadi teplotu podľa prítomnosti, času a vonkajšej teploty; Deň, Noc, Min a Mráz sú pevné ciele, Vypnuté izbu pustí. Predkúrenie začne vopred, aby bolo teplo pri príchode (dynamické podľa naučených nábehov). Tlačidlo 🚀 Kúriť teraz (boost) hneď zapne kúrenie na zvolenú teplotu na 1–3 h alebo do ďalšej zmeny rozvrhu, potom sa izba vráti k rozvrhu. Pre automatizácie: smart_heating.boost (zone_id, temperature, minutes / until_next_block) a smart_heating.boost_cancel." ] },
   ],
@@ -571,6 +610,14 @@ const HELP = {
       "The min floor temperature (switch Keep minimum floor temperature) keeps the floor warm even when the air is warm." ] },
     { k: "meters", t: "Meters, consumption and statistics", p: [
       "Set power and energy meters per source (floor, AC, radiator) for a room. The card then shows power and today's consumption, the Statistics button a day, week and month overview. The meter check warns when a source reports heating but draws 0 W, or draws power while it should be off." ] },
+    { k: "eco", t: "Savings", p: [
+      "Savings are switched on here in the Savings group and apply in Auto mode; each room can opt out with its Savings switch. Floor protection, fireplace and frost protection always apply.",
+      "Optimal stop: daytime comfort ends earlier (at most the set minutes) so the room cools by at most the allowed drop by the start of night. The cooling rate is learned from coasts after heating stops; until 3 coasts exist, half the maximum is used.",
+      "Overshoot compensation: the floor keeps heating after switching off and the temperature overshoots. The integration learns the median overshoot and sends the thermostat a setpoint lower by that (at most the set maximum). It always learns, it applies only when switched on.",
+      "Pre-heat before high tariff: the integration remembers when the tariff entity switches from low to high (the time must repeat on at least 2 days). Before the next high-tariff block it raises the target so the floor stores heat at the cheap rate.",
+      "Weather (set the weather entity in the full integration settings): with a sunny forecast it heats less in the morning, solar supplies the heat; dynamic pre-heat counts with the lowest temperature in the next 12 h.",
+      "Nobody home: when all people of the zones are away longer than the set time, pre-heating and comfort in frost do not apply (Min stays). Coming home: when a person with GPS approaches and is closer than the set distance, rooms with that person start heating to comfort.",
+      "Mild setback in frost: below the outdoor threshold an empty room keeps Min + X instead of full comfort. Felt temperature: with higher humidity it feels warmer, the target is lowered by at most the set value." ] },
     { k: "modes", t: "Modes, pre-heating and boost", p: [
       "Auto follows presence, time and outdoor temperature; Day, Night, Min and Frost are fixed targets, Off leaves the room alone. Pre-heating starts early so it's warm when you arrive (dynamic from learned warm-ups). The 🚀 Heat now (boost) button switches heating on at once to a chosen temperature for 1–3 h or until the next schedule change, then the room returns to its schedule. For automations: smart_heating.boost (zone_id, temperature, minutes / until_next_block) and smart_heating.boost_cancel." ] },
   ],
@@ -1029,6 +1076,7 @@ class SmartHeatingCard extends HTMLElement {
       eid(z, "switch", "pouzit_pevny_ac_setpoint"),
       eid(z, "switch", "podlaha_ked_klima_nestiha"),
       eid(z, "switch", "udrzat_min_podlahy"),
+      eid(z, "switch", "usporne_funkcie"),
       eid(z, "select", "fve_priorita"),
       eid(z, "switch", "fve_akumulacia"),
       eid(z, "number", "fve_max_teplota"),
@@ -1407,6 +1455,7 @@ class SmartHeatingCard extends HTMLElement {
       .sh-temps, .sh-cooling { display: flex; flex-direction: column; gap: 10px; }
       .sh-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .sh-row-label { font-size: 0.88rem; color: var(--primary-text-color); flex: 1; }
+      .sh-eco-i { font-size: 0.78rem; color: var(--secondary-text-color); margin-top: -4px; line-height: 1.4; }
       .sh-stepper { display: flex; align-items: center; gap: 8px; }
       .sh-stepper button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--divider-color);
         background: var(--card-background-color); color: var(--primary-text-color); font-size: 1rem; cursor: pointer; line-height: 1; }
@@ -1795,6 +1844,10 @@ class SmartHeatingCard extends HTMLElement {
     if (zAttrs.boost_active) badges.push(["info", this._t("badge_boost")]);
     if (zAttrs.floor_guard) badges.push(["info", this._t("badge_floor_min")]);
     if (zAttrs.fve_caka) badges.push(["info", this._t("badge_pv_waiting")]);
+    const eco = zAttrs.uspory || {};
+    if (eco.prekmit_korekcia) badges.push(["ok", this._t("badge_eco_sp", { v: fmtNum(eco.prekmit_korekcia, this._lang) })]);
+    if (eco.prichod) badges.push(["ok", this._t("badge_eco_arrival")]);
+    if (eco.nepritomnost) badges.push(["ok", this._t("badge_eco_away")]);
     const problems = Array.isArray(zAttrs.problemy) ? zAttrs.problemy : [];
     const reason = String((this._hass.states[eid(this._zoneId, "sensor", "stav")] || {}).state || "").toLowerCase();
     this.querySelector(".sh-badges").innerHTML = badges
@@ -2143,6 +2196,24 @@ class SmartHeatingCard extends HTMLElement {
       </div>`;
   }
 
+  /** Co sa usporne funkcie naucili pre tuto izbu (prekmit, chladnutie, dalsia VT). */
+  _ecoInfoRow() {
+    const st = this._hass.states[eid(this._zoneId, "sensor", "stav")];
+    const u = (st && st.attributes && st.attributes.uspory) || null;
+    if (!u) return "";
+    const lang = this._lang;
+    const parts = [];
+    if (u.prekmit != null) parts.push(this._t("eco_info_overshoot", { v: fmtNum(u.prekmit, lang), n: u.dobehy || 0 }));
+    else parts.push(this._t("eco_info_learning", { n: Math.min(3, u.dobehy || 0) }));
+    if (u.chladnutie_c_h != null) parts.push(this._t("eco_info_cool", { v: fmtNum(u.chladnutie_c_h, lang, 2) }));
+    if (u.dobeh_min != null) parts.push(this._t("eco_info_stop", { m: u.dobeh_min }));
+    if (u.hdo_dalsi_vt) {
+      const d = new Date(u.hdo_dalsi_vt);
+      if (!isNaN(d)) parts.push(this._t("eco_info_hdo", { t: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}` }));
+    }
+    return `<div class="sh-eco-i">${esc(parts.join(" · "))}</div>`;
+  }
+
   _renderToggles() {
     const wrap = this.querySelector(".sh-toggles");
     const hasAc = !!this._hass.states[eid(this._zoneId, "select", "sezona")];
@@ -2156,7 +2227,9 @@ class SmartHeatingCard extends HTMLElement {
         ? this._switchRow(this._t("toggle_floor_min"), "udrzat_min_podlahy") : "") +
       (hasAc ? this._switchRow(this._t("toggle_fixed_ac_setpoint"), "pouzit_pevny_ac_setpoint") : "") +
       (this._hass.states[eid(this._zoneId, "switch", "podlaha_ked_klima_nestiha")]
-        ? this._switchRow(this._t("toggle_ac_smart"), "podlaha_ked_klima_nestiha") : "");
+        ? this._switchRow(this._t("toggle_ac_smart"), "podlaha_ked_klima_nestiha") : "") +
+      (this._hass.states[eid(this._zoneId, "switch", "usporne_funkcie")]
+        ? this._switchRow(this._t("toggle_eco"), "usporne_funkcie") + this._ecoInfoRow() : "");
     this._wireNumberRows(wrap);
     wrap.querySelectorAll(".sh-switch").forEach((el) => {
       const toggle = () => {
@@ -3730,7 +3803,8 @@ class SmartHeatingOverview extends HTMLElement {
     const meters = fields.filter((f) => f.name.startsWith("meter_"));
     const preheat = fields.filter((f) => f.name.startsWith("preheat_"));
     const manual = fields.filter((f) => f.name.startsWith("manual_"));
-    const general = fields.filter((f) => !f.name.startsWith("notify_") && !isPv(f) && !f.name.startsWith("meter_") && !f.name.startsWith("preheat_") && !f.name.startsWith("manual_"));
+    const ecoF = fields.filter((f) => f.name.startsWith("eco_"));
+    const general = fields.filter((f) => !f.name.startsWith("notify_") && !isPv(f) && !f.name.startsWith("meter_") && !f.name.startsWith("preheat_") && !f.name.startsWith("manual_") && !f.name.startsWith("eco_"));
     const notify = fields.filter((f) => f.name.startsWith("notify_"));
     const pv = fields.filter(isPv);
     const fieldHtml = (f) => {
@@ -3748,7 +3822,7 @@ class SmartHeatingOverview extends HTMLElement {
     const group = (title, list, help) => (list.length ? `<div class="sho-grp"><div class="h">${esc(this._t(title))}${q(help)}</div>${list.map(fieldHtml).join("")}</div>` : "");
     panel.innerHTML = `<div class="sho-set-h">${mdiSvg("cog")}<span>${esc(this._t("ov_settings"))}</span>
         <button type="button" class="sho-helpbtn" data-help="pv_pause">${esc(this._t("help_btn"))}</button></div>
-      <div class="sho-grps">${group("ov_grp_general", general, "modes")}${group("ov_grp_pv", pv, "pv_pause")}${group("ov_grp_manual", manual, "manual")}${group("ov_grp_meters", meters, "meters")}${group("ov_grp_preheat", preheat, "modes")}${group("ov_grp_notify", notify)}</div>
+      <div class="sho-grps">${group("ov_grp_general", general, "modes")}${group("ov_grp_pv", pv, "pv_pause")}${group("ov_grp_manual", manual, "manual")}${group("ov_grp_meters", meters, "meters")}${group("ov_grp_preheat", preheat, "modes")}${group("ov_grp_eco", ecoF, "eco")}${group("ov_grp_notify", notify)}</div>
       ${this._settingsFooter(true)}`;
   }
 

@@ -2075,7 +2075,7 @@ test("settings: manual takeover group, guide opens the matching article, languag
   set.querySelector('[data-help-lang="en"]').click();
   open = set.querySelector("details.sho-hlp[open] summary");
   assert.strictEqual(open.textContent, "Manual takeover");
-  assert.strictEqual(set.querySelectorAll("details.sho-hlp").length, 9);
+  assert.strictEqual(set.querySelectorAll("details.sho-hlp").length, 10);  // + clanok Uspory (0.29.0b3)
   set.querySelector(".sho-help-back").click();
   assert.match(set.textContent, /Predvolená pauza/);
 });
@@ -2321,4 +2321,66 @@ test("boost: button hidden in cooling season", () => {
   card.hass = hass;
   document.body.appendChild(card);
   assert.ok(card.querySelector(".sh-bstb").hidden);
+});
+
+// ------------------------------------------------------------------ usporne funkcie
+
+test("overview settings: savings fields get their own group with units", async () => {
+  const { hass } = settingsHass();
+  const orig = hass.callApi;
+  hass.callApi = async (method, p, data) => {
+    const r = await orig(method, p, data);
+    if (r.step_id === "global") {
+      r.data_schema.push(
+        { name: "eco_weather_entity", selector: { entity: {} } },
+        { name: "eco_dobeh", selector: { boolean: {} }, default: false },
+        { name: "eco_dobeh_max", selector: { number: { min: 0, max: 180, step: 15, unit_of_measurement: "min" } }, default: 60 },
+        { name: "eco_prichod_km", selector: { number: { min: 1, max: 50, step: 1, unit_of_measurement: "km" } }, default: 10 },
+        { name: "eco_hdo_plus", selector: { number: { min: 0.5, max: 3, step: 0.5, unit_of_measurement: "°C" } }, default: 1 },
+      );
+    }
+    return r;
+  };
+  const card = renderOverview({}, hass);
+  card.querySelector(".sho-gear").click();
+  await tick();
+  const groups = Array.from(card.querySelectorAll(".sho-grp")).map((g) => g.textContent.replace(/\s+/g, " "));
+  const eco = groups.find((g) => /Úspory/.test(g));
+  assert.ok(eco, "savings group");
+  assert.match(eco, /Optimálne vypnutie pred nocou/);
+  assert.match(eco, /60 min/);
+  assert.match(eco, /10 km/);
+  assert.match(eco, /1,0°/);
+  assert.ok(!groups.some((g) => /Všeobecné/.test(g) && /Optimálne/.test(g)), "not in general");
+  assert.ok(card.querySelector('.sho-grp [data-help="eco"]'), "help button");
+});
+
+test("zone settings: savings switch and learned values", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const hass = buildHass({ stavAttrs: { uspory: { povolene: true, prekmit: 0.4, dobehy: 7, chladnutie_c_h: 0.35, dobeh_min: 45,
+    hdo_dalsi_vt: new Date(2026, 11, 7, 8, 0).toISOString() } } });
+  hass.states[`switch.smart_heating_${ZONE_ID}_usporne_funkcie`] = { state: "on" };
+  card.hass = hass;
+  document.body.appendChild(card);
+  openSettings(card);
+  const row = card.querySelector('.sh-toggles [data-switch-key="usporne_funkcie"]');
+  assert.ok(row && row.classList.contains("on"));
+  const info = card.querySelector(".sh-eco-i").textContent;
+  assert.match(info, /prekmit 0,4° \(7 dobehov\)/);
+  assert.match(info, /chladne 0,35°\/h/);
+  assert.match(info, /vypnutie 45 min pred nocou/);
+  assert.match(info, /ďalšia VT 8:00/);
+});
+
+test("zone card: savings badges (overshoot setpoint, coming home)", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  card.hass = buildHass({ stavAttrs: { uspory: { prekmit_korekcia: 0.5, prichod: true } } });
+  document.body.appendChild(card);
+  const t = card.querySelector(".sh-badges").textContent;
+  assert.match(t, /Setpoint −0,5° \(prekmit\)/);
+  assert.match(t, /Príchod domov/);
 });

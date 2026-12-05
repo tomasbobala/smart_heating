@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.29.0b4 (beta)
+- **New: savings** (Global settings → group *Savings* in the overview card;
+  all off by default except forecast frost; each room can opt out with the
+  new switch *Usporne funkcie*). They apply in Auto mode; floor protection,
+  fireplace and frost protection always apply. New zone attribute `uspory`.
+  - *Optimal stop before night*: daytime comfort ends up to N min earlier so
+    the room cools by at most X °C by the start of night (cooling rate learned
+    from coasts after heating stops).
+  - *Overshoot compensation*: the median overshoot after switching off is
+    learned and the device gets a setpoint lower by that (capped).
+  - *Pre-heat before high tariff (HDO)*: start times of high tariff are learned
+    from the tariff entity (must repeat on 2 days); before them the target is
+    raised so the floor stores heat at the low rate.
+  - *Weather* (`eco_weather_entity`, hourly `weather.get_forecasts` every
+    30 min): lower morning target on a sunny day; dynamic pre-heat counts with
+    the coldest temperature in the next 12 h.
+  - *Nobody home* for longer: no pre-heating and no comfort in frost.
+  - *Coming home*: a person with GPS approaching within N km starts comfort in
+    their rooms.
+  - *Mild setback in frost*: Min + X instead of full comfort for an empty room.
+  - *Felt temperature*: lower target when humidity makes it feel warmer.
+  - Learned data are stored in `.storage/smart_heating.eco.<entry_id>`.
+- Card guide: new article *Savings*; the room card shows what was learned
+  (overshoot, cooling rate, optimal stop, next high tariff) under the switch.
+
 ## 0.29.0b3 (beta)
 - **New: Heat now (boost / pre-heat).** A 🚀 button in the room card's footer
   opens a small panel: temperature (default = the room's day temperature, ±0.5 °C)

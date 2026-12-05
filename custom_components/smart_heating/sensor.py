@@ -80,7 +80,7 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
         "power_entities", "energy_entities", "sources", "outdoor_entity", "tariff_entity",
         "pv_surplus_entity", "presence_entities", "manual_presence_entities",
         "outdoor_humidity_entity", "outdoor_pressure_entity", "humidity_entity",
-        "nabehy", "dynamicke_predkurenie", "next_block",
+        "nabehy", "dynamicke_predkurenie", "next_block", "uspory",
     })
 
     def __init__(self, coordinator: SmartHeatingCoordinator, zone_id: str, zone_name: str) -> None:
@@ -143,6 +143,8 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             # boost / predohrev: do kedy a na aku teplotu; dalsia zmena rozvrhu (pre kartu)
             "boost_until": z.get("boost_until"),
             "boost_target": z.get("boost_target"),
+            # usporne funkcie: co prave plati a co sa integracia naucila
+            "uspory": z.get("eco"),
             "next_block": z.get("next_block"),
             "heating_allowed": z["heating_allowed"],
             "zdroj_kurenia": z.get("heat_source"),

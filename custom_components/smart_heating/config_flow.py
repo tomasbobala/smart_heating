@@ -71,6 +71,9 @@ from .const import (
     CONF_USE_FIXED_AC_SETPOINT,
     CONF_ZONE_NAME,
     CONF_ZONE_TYPE,
+    CONF_ECO_WEATHER,
+    ECO_NUMBERS,
+    ECO_SWITCHES,
     DEFAULT_EMERGENCY_TEMP,
     DEFAULT_FIREPLACE_THRESHOLD,
     DOMAIN,
@@ -223,12 +226,25 @@ def _hub_schema_dict(current: dict) -> dict:
         schema_dict, CONF_BATTERY_SOC_ENTITY, current.get(CONF_BATTERY_SOC_ENTITY),
         selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="battery")),
     )
+    # --- usporne funkcie ---
+    _add_optional(
+        schema_dict, CONF_ECO_WEATHER, current.get(CONF_ECO_WEATHER),
+        selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
+    )
+    if current.get(CONF_ECO_WEATHER):
+        schema_dict[vol.Optional(f"clear_{CONF_ECO_WEATHER}", default=False)] = selector.BooleanSelector()
+    for key, default in ECO_SWITCHES.items():
+        schema_dict[vol.Optional(key, default=current.get(key, default))] = selector.BooleanSelector()
+    for key, (lo, hi, step, unit, default) in ECO_NUMBERS.items():
+        schema_dict[vol.Optional(key, default=current.get(key, default))] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=lo, max=hi, step=step, mode="box", unit_of_measurement=unit)
+        )
     return schema_dict
 
 
 # Volitelne entity hubu, ktore sa daju vymazat prepinacom "Vymazat ..." (vymazanie
 # pola v UI sa niekedy neodosle a stara hodnota by ostala).
-HUB_CLEARABLE = (CONF_OUTDOOR_HUMIDITY, CONF_OUTDOOR_PRESSURE)
+HUB_CLEARABLE = (CONF_OUTDOOR_HUMIDITY, CONF_OUTDOOR_PRESSURE, CONF_ECO_WEATHER)
 
 
 # Kluce zo starsich verzii, ktore kod uz nepouziva - pri ulozeni sa odstrania.
