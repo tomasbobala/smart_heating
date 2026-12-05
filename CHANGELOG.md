@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.29.0b3 (beta)
+- **New: Heat now (boost / pre-heat).** A 🚀 button in the room card's footer
+  opens a small panel: temperature (default = the room's day temperature, ±0.5 °C)
+  and duration 1 h / 2 h / 3 h or *until HH:MM* (the next schedule change:
+  start of day / night or start / end of pre-heating). While it runs the card
+  shows "Boost 22 °C until 18:30", +1 h and End boost. Works from the mobile app
+  (also via Nabu Casa) - it is an ordinary service call.
+- **New services** `smart_heating.boost` (`zone_id`, optional `temperature`,
+  `minutes`, `until_next_block`, `override_tariff`, `add`) and
+  `smart_heating.boost_cancel`. `zone_id` may also be the zone's climate entity
+  (`climate.smart_heating_<id>`), also for `zone_off` / `zone_resume`.
+- Boost now heats to the **day temperature** by default (previously the current
+  comfort target, i.e. the night temperature at night, which made boost useless
+  in the evening). It ends a running switch-off and manual takeover; floor
+  protection, fireplace and frost protection still apply; the HDO tariff blocks
+  it unless `override_tariff` is set. With the solar surplus the higher of the
+  two targets wins. **Boost in a room set to Off now really heats** (before,
+  the room was released and nothing was sent) and sends `off` once when it ends.
+  Boost ends within 30 s (previously up to 5 min late).
+- New zone attributes `boost_until`, `boost_target`, `next_block`.
+- **Tooltip in the 24 h chart** of the room card: hover with the mouse or touch
+  / drag with a finger to see the time and temperature at that point (with the
+  5-minute min-max range) and the current target. On touch it stays for 2.5 s.
+
 ## 0.29.0b2 (beta)
 - **New: weekly heating report.** Every Sunday at 20:05 a notification sums up
   the week (Monday 00:00 until now): heating energy compared with the same part

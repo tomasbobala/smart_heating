@@ -275,6 +275,46 @@
     "send_weekly_report": {
       "name": "Send weekly report",
       "description": "Sends the heating report for the current week (Monday to now) to the notification targets."
+    },
+    "boost": {
+      "name": "Heat now (boost)",
+      "description": "Switches the zone's heating on now to a chosen temperature for a while (or until the next schedule change), then the zone returns to its schedule. Floor protection, fireplace and frost protection still apply.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone ID",
+          "description": "Internal zone ID (attribute zone_id of sensor…_stav) or the zone's climate entity."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Target temperature; default is the zone's day temperature."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Duration; default from the zone's Boost duration."
+        },
+        "until_next_block": {
+          "name": "Until next schedule change",
+          "description": "End at the next day/night or pre-heating boundary instead of after a fixed time."
+        },
+        "override_tariff": {
+          "name": "Ignore tariff",
+          "description": "Heat even when the tariff entity blocks heating (high tariff)."
+        },
+        "add": {
+          "name": "Extend",
+          "description": "Add the minutes to a running boost."
+        }
+      }
+    },
+    "boost_cancel": {
+      "name": "Cancel boost",
+      "description": "Ends the boost; the zone returns to its schedule at once.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone ID",
+          "description": "Internal zone ID or the zone's climate entity."
+        }
+      }
     }
   },
   "issues": {

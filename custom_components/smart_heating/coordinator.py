@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import comfort, i18n, weekly
+from .schedule import next_schedule_change
 from .const import (
     CONF_HUMIDITY_ENTITY,
     CONF_NOTIFY_HUMIDITY,
@@ -29,6 +30,7 @@ from .const import (
     HUMIDITY_LOW,
     AC_NUMBER_DEFS,
     COOLING_NUMBER_DEFS,
+    DEFAULT_BOOST_HOURS,
     CONF_AC_ENTITY,
     CONF_BATTERY_SOC_ENTITY,
     CONF_CLIMATE_ENTITY,
@@ -608,13 +610,70 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._clear_manual(zone_id)
         await self.async_recompute_and_apply()
 
-    async def async_activate_boost(self, zone_id: str) -> None:
-        hours = self._state_float(number_entity_id(zone_id, "boost_hodiny"), 2.0)
+    def _boost_until(self, zone_id: str):
+        until = self._rt(zone_id).get("boost_until")
+        return until if until is not None and dt_util.now() < until else None
+
+    def next_schedule_block(self, zone_id: str) -> datetime | None:
+        """Najblizsia zmena rozvrhu zony: zaciatok dna/noci (tyzden/vikend), zaciatok
+        a koniec predkurenia (Po-Pia, ked je povolene). Pre boost "do dalsieho bloku"."""
+        preheat = self._state_bool(switch_entity_id(zone_id, "predkurenie_povolene"), True)
+
+        def day_times(weekday: int) -> list[dt_time]:
+            sfx = "vikend" if weekday >= 5 else "tyzden"
+            keys = [f"den_od_{sfx}", f"noc_od_{sfx}"]
+            if preheat and weekday < 5:
+                keys += ["predkurenie_od", "predkurenie_do"]
+            return [self._state_time(time_entity_id(zone_id, k), TIME_DEFS[k][1]) for k in keys]
+
+        return next_schedule_change(dt_util.now(), day_times)
+
+    async def async_activate_boost(
+        self, zone_id: str, temperature=None, minutes=None, until_next_block: bool = False,
+        override_tariff: bool = False, add: bool = False,
+    ) -> None:
+        """Rucne zapnutie kurenia (predohrev / boost) zony.
+
+        temperature: ciel (predvolene denna teplota zony); minutes: trvanie (predvolene
+        number boost_hodiny); until_next_block: do najblizsej zmeny rozvrhu;
+        add: predlzi beziaci boost o minutes. Potom sa zona vrati k rozvrhu.
+        Ukonci docasne vypnutie aj rucne prevzatie zony (pouzivatel chce kurit teraz).
+        Ochrana podlahy, krb a nudzova ochrana platia dalej, tarifu prerazi len
+        override_tariff."""
+        if zone_id not in self.zones:
+            return
         rt = self._rt(zone_id)
-        rt["boost_until"] = dt_util.now() + timedelta(hours=hours)
+        now = dt_util.now()
+        until = None
+        if until_next_block:
+            until = self.next_schedule_block(zone_id)
+        if until is None:
+            if minutes is None:
+                minutes = self._state_float(number_entity_id(zone_id, "boost_hodiny"), DEFAULT_BOOST_HOURS) * 60
+            base = self._boost_until(zone_id) if add else None
+            until = (base or now) + timedelta(minutes=float(minutes))
+        rt["boost_until"] = until
+        rt["boost_target"] = float(temperature) if temperature is not None else None
+        rt["boost_override_tariff"] = bool(override_tariff)
+        rt.pop("off_until", None)
+        self._clear_manual(zone_id)
         zone_name = self.zones.get(zone_id, {}).get(CONF_ZONE_NAME, zone_id)
-        if self.entry.options.get(CONF_NOTIFY_BOOST, True):
-            self.hass.async_create_task(self._notify(self._t("notif_boost", zone=zone_name, hours=hours)))
+        if self.entry.options.get(CONF_NOTIFY_BOOST, True) and not add:
+            target = temperature if temperature is not None else self._state_float(
+                number_entity_id(zone_id, "teplota_den"), NUMBER_DEFS["teplota_den"][4])
+            self.hass.async_create_task(self._notify(self._t(
+                "notif_boost_until", zone=zone_name, temp=f"{float(target):g}",
+                time=dt_util.as_local(until).strftime("%H:%M"))))
+        await self.async_recompute_and_apply()
+
+    async def async_cancel_boost(self, zone_id: str) -> None:
+        """Ukonci boost - zona sa hned vrati k rozvrhu."""
+        if zone_id not in self.zones:
+            return
+        rt = self._rt(zone_id)
+        rt["boost_until"] = None
+        rt.pop("boost_target", None)
+        rt.pop("boost_override_tariff", None)
         await self.async_recompute_and_apply()
 
     # ---------------------------------------------------------------- stav helpers
@@ -699,6 +758,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             if off_until and not zdata.get("emergency_active"):
                 zdata["reason"] = self._t("reason_zone_off", time=dt_util.as_local(off_until).strftime("%H:%M"))
             zdata["pv_priority"] = self._pv_priority(zone_id)
+            nb = self.next_schedule_block(zone_id)
+            zdata["next_block"] = nb.isoformat() if nb else None
             # zona by chcela FVE, ale caka, kym sa nahreju vyssie priority
             zdata["pv_waiting"] = bool(pv_surplus) and pv_allowed.get(zone_id, True) is False
 
@@ -941,12 +1002,23 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         boost_active = boost_until is not None and dt_util.now() < boost_until
         if boost_until is not None and not boost_active:
             rt["boost_until"] = None  # boost prave vyprsal
+            rt.pop("boost_target", None)
+            rt.pop("boost_override_tariff", None)
+        # ciel boostu: zvolena teplota, inak denna (aj v noci - predohrev pri prichode)
+        boost_target = rt.get("boost_target")
+        if boost_target is None:
+            boost_target = den
 
         # --- 4/5: manualny rezim / auto (bez bezpecnostnych vrstiev) ---
         target, heating_allowed, reason, effective_mode = self._resolve_target(
             mode, den, noc, min_temp, mraz, comfort_target, comfort_mode,
             presence, preheat_active, cold_outdoor_active, holiday_active, boost_active,
         )
+        if boost_active:
+            target = boost_target
+            effective_mode = MODE_DEN
+            reason = self._t("reason_boost_until", temp=f"{boost_target:g}",
+                             time=dt_util.as_local(boost_until).strftime("%H:%M"))
 
         if (dyn["day_early"] or dyn["preheat_early"]) and mode == MODE_AUTO and not boost_active and not holiday_active:
             reason = self._t(
@@ -956,7 +1028,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
         # --- 1: TARIFA ---
         tariff_blocked = False
-        if not tariff_ok:
+        if not tariff_ok and not (boost_active and rt.get("boost_override_tariff")):
             heating_allowed = False
             tariff_blocked = True
             reason = self._t("reason_tariff_blocked")
@@ -1043,6 +1115,11 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 if pv_acc["enabled"] else self._t("reason_pv_active")
             )
             pv_active = True
+            if boost_active and boost_target > (target or 0):
+                # boost na vyssiu teplotu nez akumulacia z FVE - plati boost
+                target = boost_target
+                reason = self._t("reason_boost_until", temp=f"{boost_target:g}",
+                                 time=dt_util.as_local(boost_until).strftime("%H:%M"))
             if krb_override:
                 krb_override = False
                 pv_krb_ignored = True
@@ -1064,8 +1141,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         # Vypnute inak zariadenie uplne pusti (release_control). Protimrazova ochrana
         # vsak plati aj tu: pocas nej zonu riadime a po jej skonceni raz posleme off,
         # az potom ju znova pustime.
+        # Boost vo Vypnute zonu docasne riadi; po jeho skonceni sa raz posle off.
         if mode == MODE_VYPNUTE:
-            if emergency_active:
+            if emergency_active or boost_active:
                 release_control = False
                 rt["off_emergency"] = True
             elif rt.pop("off_emergency", False):
@@ -1125,6 +1203,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "pv_active": pv_active,
             "tariff_blocked": tariff_blocked,
             "boost_active": boost_active,
+            "boost_until": boost_until.isoformat() if boost_active else None,
+            "boost_target": boost_target if boost_active else None,
             "release_control": release_control,
             "reason": reason,
             "climate_entity": climate_entity,
@@ -2035,6 +2115,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         expired = [z for z in self.zones if self._rt(z).get("off_until") and not self._zone_off_active(z)]
         for zone_id in expired:
             self._rt(zone_id).pop("off_until", None)   # vypnutie skoncilo - spat na automatiku
+        # boost skoncil - k rozvrhu hned, nie az v 5-min ticku
+        boosted = [z for z in self.zones if self._rt(z).get("boost_until") and not self._boost_until(z)]
+        expired += boosted
         if expired:
             await self.async_recompute_and_apply()
         if self._pv_pause_until is not None and not self._pv_paused():

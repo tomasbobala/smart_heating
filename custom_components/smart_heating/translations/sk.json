@@ -275,6 +275,46 @@
     "send_weekly_report": {
       "name": "Poslať týždenný report",
       "description": "Pošle report kúrenia za aktuálny týždeň (od pondelka po teraz) na ciele notifikácií."
+    },
+    "boost": {
+      "name": "Kúriť teraz (boost)",
+      "description": "Hneď zapne kúrenie zóny na zvolenú teplotu na určitý čas (alebo do ďalšej zmeny rozvrhu), potom sa zóna vráti k rozvrhu. Ochrana podlahy, krb a protimrazová ochrana platia ďalej.",
+      "fields": {
+        "zone_id": {
+          "name": "ID zóny",
+          "description": "Interné ID zóny (atribút zone_id senzora …_stav) alebo climate entita zóny."
+        },
+        "temperature": {
+          "name": "Teplota",
+          "description": "Cieľová teplota; predvolene denná teplota zóny."
+        },
+        "minutes": {
+          "name": "Minúty",
+          "description": "Trvanie; predvolene Boost - trvanie zóny."
+        },
+        "until_next_block": {
+          "name": "Do ďalšej zmeny rozvrhu",
+          "description": "Skončí pri najbližšej hranici deň/noc alebo predkúrenia namiesto pevného času."
+        },
+        "override_tariff": {
+          "name": "Ignorovať tarifu",
+          "description": "Kúri aj vtedy, keď tarifa (VT) kúrenie blokuje."
+        },
+        "add": {
+          "name": "Predĺžiť",
+          "description": "Pripočíta minúty k bežiacemu boostu."
+        }
+      }
+    },
+    "boost_cancel": {
+      "name": "Ukončiť boost",
+      "description": "Ukončí boost, zóna sa hneď vráti k rozvrhu.",
+      "fields": {
+        "zone_id": {
+          "name": "ID zóny",
+          "description": "Interné ID zóny alebo climate entita zóny."
+        }
+      }
     }
   },
   "issues": {

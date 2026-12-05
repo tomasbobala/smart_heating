@@ -23,7 +23,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "0.29.0b2";
+const CARD_VERSION = "0.29.0b3";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -110,6 +110,20 @@ const I18N = {
   toggle_fixed_ac_setpoint: { en: "Use fixed AC setpoint even without external thermometer", sk: "Použiť pevný AC setpoint aj bez externého teplomera" },
 
   boost_running: { en: "Boost running", sk: "Boost beží" },
+  bst_btn: { en: "Heat now", sk: "Kúriť teraz" },
+  bst_btn_title: { en: "Heat now to a chosen temperature (boost), then back to the schedule", sk: "Kúriť hneď na zvolenú teplotu (boost), potom späť na rozvrh" },
+  bst_title: { en: "Heat now", sk: "Kúriť teraz" },
+  bst_temp: { en: "Temperature", sk: "Teplota" },
+  bst_dur: { en: "For", sk: "Doba" },
+  bst_next: { en: "until {t}", sk: "do {t}" },
+  bst_go: { en: "Start", sk: "Zapnúť" },
+  bst_cancel: { en: "Cancel", sk: "Zrušiť" },
+  bst_active: { en: "Boost {temp}°C until {t}", sk: "Boost {temp} °C do {t}" },
+  bst_active_text: { en: "Back to the schedule in {m}.", sk: "Rozvrh sa vráti o {m}." },
+  bst_add: { en: "+1 h", sk: "+1 h" },
+  bst_stop: { en: "End boost", sk: "Ukončiť boost" },
+  now: { en: "now", sk: "teraz" },
+  tip_target: { en: "target now {t}°", sk: "cieľ teraz {t}°" },
   boost_start: { en: "Start Boost", sk: "Spustiť Boost" },
 
   settings: { en: "Settings", sk: "Nastavenia" },
@@ -529,7 +543,7 @@ const HELP = {
     { k: "meters", t: "Merače, spotreba a štatistiky", p: [
       "Pri izbe nastav merače príkonu a energie po zdrojoch (podlaha, klíma, radiátor). Karta potom ukazuje príkon a spotrebu za dnes, tlačidlo Štatistiky prehľad za deň, týždeň a mesiac. Kontrola meračov upozorní, keď zdroj hlási kúrenie, ale ťahá 0 W, alebo ťahá, hoci má byť vypnutý." ] },
     { k: "modes", t: "Režimy, predkúrenie a boost", p: [
-      "Auto riadi teplotu podľa prítomnosti, času a vonkajšej teploty; Deň, Noc, Min a Mráz sú pevné ciele, Vypnuté izbu pustí. Predkúrenie začne vopred, aby bolo teplo pri príchode (dynamické podľa naučených nábehov). Boost dočasne zapne komfort." ] },
+      "Auto riadi teplotu podľa prítomnosti, času a vonkajšej teploty; Deň, Noc, Min a Mráz sú pevné ciele, Vypnuté izbu pustí. Predkúrenie začne vopred, aby bolo teplo pri príchode (dynamické podľa naučených nábehov). Tlačidlo 🚀 Kúriť teraz (boost) hneď zapne kúrenie na zvolenú teplotu na 1–3 h alebo do ďalšej zmeny rozvrhu, potom sa izba vráti k rozvrhu. Pre automatizácie: smart_heating.boost (zone_id, temperature, minutes / until_next_block) a smart_heating.boost_cancel." ] },
   ],
   en: [
     { k: "pv_pause", t: "Solar heating pause", p: [
@@ -558,7 +572,7 @@ const HELP = {
     { k: "meters", t: "Meters, consumption and statistics", p: [
       "Set power and energy meters per source (floor, AC, radiator) for a room. The card then shows power and today's consumption, the Statistics button a day, week and month overview. The meter check warns when a source reports heating but draws 0 W, or draws power while it should be off." ] },
     { k: "modes", t: "Modes, pre-heating and boost", p: [
-      "Auto follows presence, time and outdoor temperature; Day, Night, Min and Frost are fixed targets, Off leaves the room alone. Pre-heating starts early so it's warm when you arrive (dynamic from learned warm-ups). Boost temporarily switches to comfort." ] },
+      "Auto follows presence, time and outdoor temperature; Day, Night, Min and Frost are fixed targets, Off leaves the room alone. Pre-heating starts early so it's warm when you arrive (dynamic from learned warm-ups). The 🚀 Heat now (boost) button switches heating on at once to a chosen temperature for 1–3 h or until the next schedule change, then the room returns to its schedule. For automations: smart_heating.boost (zone_id, temperature, minutes / until_next_block) and smart_heating.boost_cancel." ] },
   ],
 };
 
@@ -1068,7 +1082,11 @@ class SmartHeatingCard extends HTMLElement {
           <div class="sh-mid">
             <button class="sh-temp" type="button"></button>
             <div class="sh-chart">
-              <svg class="sh-spark" viewBox="0 0 260 46" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="sh-spark-w">
+                <svg class="sh-spark" viewBox="0 0 260 46" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="sh-cur" hidden><i></i><b></b></div>
+                <div class="sh-tip" hidden></div>
+              </div>
               <div class="sh-lg"><span class="sh-lg-span">${this._t("h24")}</span><span class="sh-lg-v"></span></div>
             </div>
           </div>
@@ -1093,10 +1111,12 @@ class SmartHeatingCard extends HTMLElement {
           </div>
 
           <div class="sh-man" hidden></div>
+          <div class="sh-man sh-bst" hidden></div>
           <div class="sh-dev"></div>
 
           <div class="sh-ft">
             <div class="sh-seg" role="group" aria-label="${this._t("section_mode")}"></div>
+            <button class="sh-bstb" type="button" title="${this._t("bst_btn_title")}" aria-label="${this._t("bst_btn")}">${mdiSvg("rocket-launch")}</button>
             <button class="sh-off" type="button" title="${this._t("off_btn_title")}"></button>
             <button class="sh-gear" type="button" aria-expanded="false" aria-label="${this._t("settings")}" title="${this._t("settings")}">${ICONS.gear}</button>
           </div>
@@ -1130,6 +1150,13 @@ class SmartHeatingCard extends HTMLElement {
     this.querySelectorAll(".sh-tgt button").forEach((btn) => {
       btn.addEventListener("click", () => this._stepTarget(Number(btn.dataset.tgt)));
     });
+
+    this.querySelector(".sh-bstb").addEventListener("click", () => {
+      this._boostOpen = !this._boostOpen;
+      this._boostSel = null;
+      this._renderBoostPanel();
+    });
+    this._bindChartTip();
 
     this.querySelector(".sh-temp").addEventListener("click", () => {
       const id = this._hass && this._hass.states[eid(this._zoneId, "sensor", "teplota")]
@@ -1176,6 +1203,20 @@ class SmartHeatingCard extends HTMLElement {
       .sh-temp:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
       .sh-chart { min-width: 0; }
       .sh-spark { display: block; width: 100%; height: 46px; overflow: visible; color: var(--sh-sub); }
+      /* tooltip grafu: mys aj prst (touch-action pan-y - zvisle posuvanie stranky ostava) */
+      .sh-spark-w { position: relative; touch-action: pan-y; cursor: crosshair; -webkit-tap-highlight-color: transparent; }
+      .sh-cur[hidden], .sh-tip[hidden] { display: none; }
+      .sh-cur { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
+      .sh-cur i { position: absolute; top: 0; bottom: 0; left: 0; border-left: 1px dashed var(--sh-sub); opacity: .6; }
+      .sh-cur b { position: absolute; left: -4.5px; width: 9px; height: 9px; border-radius: 50%; margin-top: -4.5px;
+        background: var(--sh-txt); box-shadow: 0 0 0 2px var(--card-background-color, #1c1c1e); }
+      .sh-tip { position: absolute; bottom: calc(100% + 6px); pointer-events: none; z-index: 3;
+        padding: 5px 8px; border-radius: 8px; font-size: 11.5px; line-height: 1.35; white-space: nowrap; text-align: center;
+        font-variant-numeric: tabular-nums; color: var(--sh-txt); background: var(--card-background-color, #1c1c1e);
+        box-shadow: 0 2px 10px rgba(0,0,0,.35), inset 0 0 0 1px var(--divider-color, #3a3a3f); }
+      .sh-tip b { font-size: 13px; }
+      .sh-tip .sh-tip-s { color: var(--sh-sub); }
+      .sh-tip .sh-tip-g { color: var(--sh-ok, #4caf7d); }
       .sh-root.is-heat .sh-spark { color: var(--sh-heat); }
       .sh-root.is-cool .sh-spark { color: var(--sh-cool); }
       .sh-lg { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--sh-sub); opacity: .8;
@@ -1239,6 +1280,27 @@ class SmartHeatingCard extends HTMLElement {
       .sh-off:focus-visible { outline: 2px solid var(--primary-color); }
       .sh-off[hidden] { display: none; }
       .sh-off:not([hidden]) + .sh-gear { margin-left: 0; }
+      .sh-bstb { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0;
+        margin-left: auto; border-radius: 10px; cursor: pointer; color: var(--sh-txt, var(--primary-text-color)); background: var(--sh-fill); }
+      .sh-bstb svg { width: 17px; height: 17px; }
+      .sh-bstb:hover { filter: brightness(1.15); }
+      .sh-bstb:focus-visible { outline: 2px solid var(--primary-color); }
+      .sh-bstb[hidden] { display: none; }
+      .sh-bstb.on { background: rgba(255,138,61,0.20); color: var(--sh-heat); }
+      .sh-bstb:not([hidden]) + .sh-off { margin-left: 0; }
+      .sh-bstb:not([hidden]) ~ .sh-gear { margin-left: 0; }
+      .sh-man.sh-bst { background: rgba(255,138,61,0.10); box-shadow: inset 0 0 0 1px rgba(255,138,61,0.45); }
+      .sh-man.sh-bst .sh-man-h svg { color: var(--sh-heat); width: 16px; height: 16px; }
+      .sh-bst-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .sh-bst-l { min-width: 52px; color: var(--sh-sub, var(--secondary-text-color)); }
+      .sh-bst-st { display: inline-flex; align-items: center; gap: 4px; }
+      .sh-bst-st button, .sh-bst-ch button { all: unset; box-sizing: border-box; min-height: 34px; min-width: 34px; padding: 0 10px; border-radius: 9px;
+        text-align: center; cursor: pointer; background: var(--sh-fill); color: var(--sh-txt, var(--primary-text-color)); font-weight: 600; }
+      .sh-bst-st b { min-width: 58px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sh-bst-ch { display: flex; gap: 5px; flex-wrap: wrap; }
+      .sh-bst-ch button.a { background: var(--sh-heat); color: #fff; }
+      .sh-bst-ch button:focus-visible, .sh-bst-st button:focus-visible { outline: 2px solid var(--primary-color); }
+      .sh-man-btn.go { border-color: var(--sh-heat); background: rgba(255,138,61,0.22); }
       .sh-off.on { background: rgba(76,175,125,0.18); color: var(--sh-ok, #4caf7d); }
       .sh-man.off { background: rgba(127,127,127,0.12); box-shadow: inset 0 0 0 1px rgba(127,127,127,0.35); }
       .sh-man.off .sh-man-h svg { color: var(--sh-sub, var(--secondary-text-color)); }
@@ -1652,6 +1714,7 @@ class SmartHeatingCard extends HTMLElement {
   _renderModeSeg(mode) {
     const wrap = this.querySelector(".sh-seg");
     this._renderOffBtn(mode);
+    this._renderBoostPanel();
     if (!(this._config && this._config.mode_buttons === true)) {
       // len aktualny rezim (meni sa v nastaveniach karty)
       const shown = this._offUntil() ? "Vypnute" : mode;
@@ -1807,11 +1870,13 @@ class SmartHeatingCard extends HTMLElement {
         let mx = null;
         let sum = 0;
         let cnt = 0;
+        const raw = [];
         for (const r of rows) {
           const t = tsOf(r.start);
           const mean = num(r.mean);
           if (mean != null && !isNaN(t)) {
             points.push([t, mean]);
+            raw.push({ t, v: mean, lo: num(r.min), hi: num(r.max) });
             sum += mean;
             cnt += 1;
           }
@@ -1820,7 +1885,7 @@ class SmartHeatingCard extends HTMLElement {
           if (lo != null) mn = mn == null ? lo : Math.min(mn, lo);
           if (hi != null) mx = mx == null ? hi : Math.max(mx, hi);
         }
-        this._stats = { points: smooth(downsample(points, 48)), avg: cnt ? sum / cnt : null, min: mn, max: mx, at: now };
+        this._stats = { points: smooth(downsample(points, 48)), raw, avg: cnt ? sum / cnt : null, min: mn, max: mx, at: now };
         this._statsFetchedAt = Date.now();
         this._renderChart();
       })
@@ -1856,6 +1921,80 @@ class SmartHeatingCard extends HTMLElement {
     this.querySelector(".sh-lg-span").textContent = hours >= 23 ? this._t("h24") : `${hours} h`;
     if (current != null) pts.push([now, current]);
     this.querySelector(".sh-spark").innerHTML = sparkSvg(pts, target, t0, now);
+    // pre tooltip: surove 5-min body (nie vyhladene), aktualna hodnota a mierka grafu
+    const raw = (st.raw || []).filter((p) => p.t >= t0);
+    if (current != null) raw.push({ t: now, v: current, lo: null, hi: null, now: true });
+    this._spark = { raw, t0, t1: now, target, scale: sparkScale(pts, target) };
+    if (this._tipFrac != null) this._showTip(this._tipFrac);
+  }
+
+  /** Tooltip grafu 24 h: mys (hover) aj dotyk (tuknutie / posun prstom). */
+  _bindChartTip() {
+    const w = this.querySelector(".sh-spark-w");
+    if (!w) return;
+    const frac = (e) => {
+      const r = w.getBoundingClientRect();
+      return r.width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : null;
+    };
+    const show = (e) => {
+      const f = frac(e);
+      if (f == null) return;
+      clearTimeout(this._tipTimer);
+      this._tipFrac = f;
+      this._showTip(f);
+    };
+    const hide = () => { this._tipFrac = null; this._hideTip(); };
+    w.addEventListener("pointermove", show);
+    w.addEventListener("pointerdown", show);
+    w.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(); });
+    // na dotyk ostane tooltip chvilu po zdvihnuti prsta
+    w.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse") return;
+      clearTimeout(this._tipTimer);
+      this._tipTimer = setTimeout(hide, 2500);
+    });
+    w.addEventListener("pointercancel", hide);
+  }
+
+  _hideTip() {
+    const tip = this.querySelector(".sh-tip");
+    const cur = this.querySelector(".sh-cur");
+    if (tip) tip.hidden = true;
+    if (cur) cur.hidden = true;
+  }
+
+  _showTip(f) {
+    const sp = this._spark;
+    const tip = this.querySelector(".sh-tip");
+    const cur = this.querySelector(".sh-cur");
+    if (!sp || !tip || !cur) return;
+    const p = nearestPoint(sp.raw, sp.t0 + f * (sp.t1 - sp.t0));
+    if (!p) { this._hideTip(); return; }
+    const lang = this._lang;
+    const fx = (p.t - sp.t0) / (sp.t1 - sp.t0);
+    const d = new Date(p.t);
+    const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    let html = `<span class="sh-tip-s">${esc(p.now ? this._t("now") : time)}</span> <b>${esc(fmtNum(p.v, lang))}°</b>`;
+    if (p.lo != null && p.hi != null && p.hi - p.lo >= 0.1) {
+      html += `<br><span class="sh-tip-s">${esc(fmtNum(p.lo, lang))}–${esc(fmtNum(p.hi, lang))}°</span>`;
+    }
+    if (sp.target != null) html += `<br><span class="sh-tip-g">${esc(this._t("tip_target", { t: fmtNum(sp.target, lang) }))}</span>`;
+    if (tip._shHtml !== html) { tip.innerHTML = html; tip._shHtml = html; }
+    const pct = Math.min(100, Math.max(0, fx * 100));
+    cur.style.left = `${pct}%`;
+    const sc = sp.scale;
+    cur.querySelector("b").style.top = sc ? `${(sc.y(p.v) / sc.H) * 100}%` : "50%";
+    tip.hidden = false;
+    cur.hidden = false;
+    // tooltip nevytrca z grafu (karta ho inak oreze): pri krajoch sa zarovna k okraju
+    const cw = tip.parentElement ? tip.parentElement.clientWidth : 0;
+    const tw = tip.offsetWidth;
+    if (cw > 0 && tw > 0) {
+      const l = Math.max(Math.min(0, cw - tw), Math.min(cw - tw, fx * cw - tw / 2));
+      tip.style.left = `${l.toFixed(1)}px`;
+    } else {
+      tip.style.left = `${pct}%`;
+    }
   }
 
   // ------------------------------------------------------------------ nastavenia
@@ -2060,6 +2199,95 @@ class SmartHeatingCard extends HTMLElement {
         `<button type="button" class="sh-chip ${sel.state === o ? "active" : ""}" data-pv-prio="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>`;
   }
 
+  /** Kuriť teraz (boost / predohrev): tlacidlo v paticke otvori vyber teploty a doby;
+   * pocas boostu panel ukaze ciel, koniec, +1 h a Ukoncit. */
+  _renderBoostPanel() {
+    const box = this.querySelector(".sh-bst");
+    const btn = this.querySelector(".sh-bstb");
+    if (!box || !btn || !this._hass) return;
+    const st = this._hass.states[eid(this._zoneId, "sensor", "stav")];
+    const a = (st && st.attributes) || {};
+    const lang = this._lang;
+    const cooling = (a.season || "") === "Chladenie";
+    const until = a.boost_until ? Date.parse(a.boost_until) : NaN;
+    const active = !!a.boost_active && !isNaN(until) && until > Date.now();
+    btn.hidden = cooling && !active;
+    btn.classList.toggle("on", active || !!this._boostOpen);
+    btn.setAttribute("aria-expanded", String(!!this._boostOpen));
+    const hhmm = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+    const zid = this._zoneId;
+    const call = (svc, data) => this._hass.callService("smart_heating", svc, Object.assign({ zone_id: zid }, data || {}));
+
+    if (active) {
+      const left = Math.max(1, Math.round((until - Date.now()) / 60000));
+      const temp = num(a.boost_target);
+      const html = `<div class="sh-man-h">${mdiSvg("rocket-launch")}<b>${esc(this._t("bst_active", { temp: temp == null ? "–" : fmtNum(temp, lang), t: hhmm(until) }))}</b></div>
+        <div class="sh-man-t">${esc(this._t("bst_active_text", { m: fmtDuration(left, lang).replace(/ /g, "\u00a0") }))}</div>
+        <div class="sh-man-bs"><button type="button" class="sh-man-btn sec" data-bst="add">${esc(this._t("bst_add"))}</button>
+        <button type="button" class="sh-man-btn" data-bst="stop">${esc(this._t("bst_stop"))}</button></div>`;
+      if (box._shHtml !== html) {
+        box.innerHTML = html;
+        box._shHtml = html;
+        box.querySelector('[data-bst="add"]').onclick = () => call("boost", { minutes: 60, add: true, temperature: temp == null ? undefined : temp });
+        box.querySelector('[data-bst="stop"]').onclick = () => { this._boostOpen = false; call("boost_cancel"); };
+      }
+      box.hidden = false;
+      return;
+    }
+    if (!this._boostOpen) {
+      box.hidden = true;
+      box.innerHTML = "";
+      box._shHtml = "";
+      return;
+    }
+    // vyber: teplota (predvolene denna), doba 1/2/3 h alebo do dalsej zmeny rozvrhu
+    const den = num(this._hass.states[eid(zid, "number", "teplota_den")] && this._hass.states[eid(zid, "number", "teplota_den")].state);
+    if (this._boostTemp == null) this._boostTemp = den != null ? den : 21;
+    const durSt = this._hass.states[eid(zid, "number", "boost_hodiny")];
+    const defH = durSt ? parseFloat(durSt.state) : 2;
+    const next = a.next_block ? Date.parse(a.next_block) : NaN;
+    const opts = [1, 2, 3].map((h) => ({ k: `h${h}`, label: `${h} h`, min: h * 60 }));
+    if (!isNaN(next) && next > Date.now()) opts.push({ k: "next", label: this._t("bst_next", { t: hhmm(next) }) });
+    if (!this._boostSel || !opts.some((o) => o.k === this._boostSel)) {
+      const def = opts.find((o) => o.min === Math.round(defH * 60));
+      this._boostSel = def ? def.k : "h2";
+    }
+    const html = `<div class="sh-man-h">${mdiSvg("rocket-launch")}<b>${esc(this._t("bst_title"))}</b></div>
+      <div class="sh-bst-r"><span class="sh-bst-l">${esc(this._t("bst_temp"))}</span>
+        <span class="sh-bst-st"><button type="button" data-bt="-" aria-label="${esc(this._t("decrease"))}">−</button>
+        <b>${esc(fmtNum(this._boostTemp, lang))} °C</b>
+        <button type="button" data-bt="+" aria-label="${esc(this._t("increase"))}">+</button></span></div>
+      <div class="sh-bst-r"><span class="sh-bst-l">${esc(this._t("bst_dur"))}</span>
+        <span class="sh-bst-ch">${opts.map((o) => `<button type="button" data-bd="${o.k}" class="${o.k === this._boostSel ? "a" : ""}" aria-pressed="${o.k === this._boostSel}">${esc(o.label)}</button>`).join("")}</span></div>
+      <div class="sh-man-bs"><button type="button" class="sh-man-btn sec" data-bst="close">${esc(this._t("bst_cancel"))}</button>
+      <button type="button" class="sh-man-btn go" data-bst="go">${esc(this._t("bst_go"))}</button></div>`;
+    box.hidden = false;
+    if (box._shHtml === html) return;
+    box.innerHTML = html;
+    box._shHtml = html;
+    box.querySelectorAll("[data-bt]").forEach((b) => {
+      b.onclick = () => {
+        const v = this._boostTemp + (b.dataset.bt === "+" ? 0.5 : -0.5);
+        this._boostTemp = Math.min(30, Math.max(5, Math.round(v * 2) / 2));
+        this._renderBoostPanel();
+      };
+    });
+    box.querySelectorAll("[data-bd]").forEach((b) => {
+      b.onclick = () => { this._boostSel = b.dataset.bd; this._renderBoostPanel(); };
+    });
+    box.querySelector('[data-bst="close"]').onclick = () => { this._boostOpen = false; this._renderBoostPanel(); };
+    box.querySelector('[data-bst="go"]').onclick = () => {
+      const o = opts.find((x) => x.k === this._boostSel) || opts[1];
+      const data = { temperature: this._boostTemp };
+      if (o.k === "next") data.until_next_block = true;
+      else data.minutes = o.min;
+      this._boostOpen = false;
+      this._boostTemp = null;
+      call("boost", data);
+      this._renderBoostPanel();
+    };
+  }
+
   _renderBoost(zAttrs) {
     const durState = this._hass.states[eid(this._zoneId, "number", "boost_hodiny")];
     const dur = durState ? parseFloat(durState.state) : 2;
@@ -2108,12 +2336,12 @@ function smooth(points) {
   });
 }
 
-function sparkSvg(points, target, t0, t1) {
-  const W = 260;
+/** Mierka osi Y grafu 24 h (spolocna pre kreslenie aj kurzor tooltipu). */
+function sparkScale(points, target) {
   const H = 46;
   const values = points.map((p) => p[1]);
   if (target != null) values.push(target);
-  if (!values.length) return "";
+  if (!values.length) return null;
   let lo = Math.min(...values) - 0.3;
   let hi = Math.max(...values) + 0.3;
   if (hi - lo < 2) {
@@ -2121,8 +2349,24 @@ function sparkSvg(points, target, t0, t1) {
     lo = c - 1;
     hi = c + 1;
   }
+  return { H, lo, hi, y: (v) => H - 3 - ((v - lo) / (hi - lo)) * (H - 6) };
+}
+
+/** Bod najblizsie k casu t (pole {t, v, ...} zoradene podla casu). */
+function nearestPoint(points, t) {
+  if (!points || !points.length) return null;
+  let best = points[0];
+  for (const p of points) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+  return best;
+}
+
+function sparkSvg(points, target, t0, t1) {
+  const W = 260;
+  const H = 46;
+  const sc = sparkScale(points, target);
+  if (!sc) return "";
   const x = (t) => ((t - t0) / (t1 - t0)) * W;
-  const y = (v) => H - 3 - ((v - lo) / (hi - lo)) * (H - 6);
+  const y = sc.y;
   let out = "";
   if (target != null) {
     const ty = y(target).toFixed(1);

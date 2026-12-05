@@ -7,6 +7,7 @@ LANG_AUTO = "auto"
 TEXTS: dict[str, dict[str, str]] = {
     # --- manual/auto reasons ---
     "reason_boost": {"en": "Boost active", "sk": "Boost aktívny"},
+    "reason_boost_until": {"en": "Boost: {temp}°C until {time}", "sk": "Boost: {temp} °C do {time}"},
     "reason_off_mode": {"en": "Off mode", "sk": "Režim Vypnuté"},
     "reason_manual_day": {"en": "Manual mode: Day", "sk": "Manuálny režim Deň"},
     "reason_manual_night": {"en": "Manual mode: Night", "sk": "Manuálny režim Noc"},
@@ -239,6 +240,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "notif_humidity_ok": {"en": "{zone}: humidity back to normal ({rh} %).", "sk": "{zone}: vlhkosť opäť v norme ({rh} %)."},
     "notif_vent_helps": {"en": " Airing will help (drier air outside).", "sk": " Vetranie pomôže (vonku je sušší vzduch)."},
     "notif_vent_worse": {"en": " Airing will not help (more moisture outside).", "sk": " Vetranie nepomôže (vonku je vlhkejší vzduch)."},
+    "notif_boost_until": {
+        "en": "Heating switched on in zone {zone}: {temp}°C until {time}.",
+        "sk": "Kúrenie zapnuté v zóne {zone}: {temp} °C do {time}.",
+    },
     "notif_boost": {
         "en": "Boost activated in zone {zone} for {hours} h.",
         "sk": "Boost aktivovaný v zóne {zone} na {hours} h.",

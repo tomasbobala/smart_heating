@@ -227,18 +227,59 @@ def _async_register_services(hass: HomeAssistant) -> None:
     }))
     hass.services.async_register(DOMAIN, "resume_solar", _resume, schema=vol.Schema({}))
 
+    def _zone_id(raw: str) -> str:
+        """zone_id moze byt aj entita zony (climate.smart_heating_<id>, sensor…_stav)."""
+        raw = str(raw).strip()
+        if raw.startswith(("climate.smart_heating_", "sensor.smart_heating_", "select.smart_heating_")):
+            return raw.split(".", 1)[1][len("smart_heating_"):].split("_", 1)[0]
+        return raw
+
     def _zone_coordinator(zone_id):
         return next((c for c in _coordinators() if zone_id in c.zones), None)
 
     async def _zone_off(call) -> None:
-        c = _zone_coordinator(call.data["zone_id"])
+        zid = _zone_id(call.data["zone_id"])
+        c = _zone_coordinator(zid)
         if c:
-            await c.async_zone_off(call.data["zone_id"], call.data.get("minutes"), bool(call.data.get("add", False)))
+            await c.async_zone_off(zid, call.data.get("minutes"), bool(call.data.get("add", False)))
 
     async def _zone_on(call) -> None:
-        c = _zone_coordinator(call.data["zone_id"])
+        zid = _zone_id(call.data["zone_id"])
+        c = _zone_coordinator(zid)
         if c:
-            await c.async_resume_zone(call.data["zone_id"])
+            await c.async_resume_zone(zid)
+
+    async def _boost(call) -> None:
+        zid = _zone_id(call.data["zone_id"])
+        c = _zone_coordinator(zid)
+        if c is None:
+            from homeassistant.exceptions import ServiceValidationError
+
+            raise ServiceValidationError(f"Unknown smart_heating zone: {call.data['zone_id']}")
+        await c.async_activate_boost(
+            zid,
+            temperature=call.data.get("temperature"),
+            minutes=call.data.get("minutes"),
+            until_next_block=bool(call.data.get("until_next_block", False)),
+            override_tariff=bool(call.data.get("override_tariff", False)),
+            add=bool(call.data.get("add", False)),
+        )
+
+    async def _boost_cancel(call) -> None:
+        zid = _zone_id(call.data["zone_id"])
+        c = _zone_coordinator(zid)
+        if c:
+            await c.async_cancel_boost(zid)
+
+    hass.services.async_register(DOMAIN, "boost", _boost, schema=vol.Schema({
+        vol.Required("zone_id"): cv.string,
+        vol.Optional("temperature"): vol.All(vol.Coerce(float), vol.Range(min=5, max=30)),
+        vol.Optional("minutes"): vol.All(vol.Coerce(float), vol.Range(min=5, max=1440)),
+        vol.Optional("until_next_block"): cv.boolean,
+        vol.Optional("override_tariff"): cv.boolean,
+        vol.Optional("add"): cv.boolean,
+    }))
+    hass.services.async_register(DOMAIN, "boost_cancel", _boost_cancel, schema=vol.Schema({vol.Required("zone_id"): cv.string}))
 
     hass.services.async_register(DOMAIN, "zone_off", _zone_off, schema=vol.Schema({
         vol.Required("zone_id"): cv.string,

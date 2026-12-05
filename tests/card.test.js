@@ -2196,3 +2196,129 @@ test("device line carries the full text as a tooltip", () => {
   assert.ok(line, "riadok zariadenia chyba");
   assert.match(line.getAttribute("title"), /T Obyvacka: .*24/);
 });
+
+// ------------------------------------------------------------------ tooltip grafu 24 h
+
+test("chart tooltip: hover shows time, temperature, min-max and current target", async () => {
+  const { CardClass, document, window } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const now = Date.now();
+  const t1 = now - 3 * 3600e3;
+  const sid = `sensor.smart_heating_${ZONE_ID}_teplota`;
+  const { hass } = statsHass(() => ({
+    [sid]: [
+      { start: now - 20 * 3600e3, mean: 20, min: 19.8, max: 20.2 },
+      { start: t1, mean: 21.4, min: 21.1, max: 21.8 },
+    ],
+  }));
+  card.hass = hass;
+  document.body.appendChild(card);
+  await new Promise((r) => setTimeout(r, 20));
+
+  const w = card.querySelector(".sh-spark-w");
+  w.getBoundingClientRect = () => ({ left: 0, width: 240, top: 0, height: 46 });
+  const tip = card.querySelector(".sh-tip");
+  assert.ok(tip.hidden);
+  // bod t1 je 21 h od zaciatku 24 h okna (zaciatok = prvy bod, graf sa roztiahne na 20 h)
+  const t0 = now - 20 * 3600e3;
+  const x = ((t1 - t0) / (now - t0)) * 240;
+  w.dispatchEvent(new window.MouseEvent("pointermove", { clientX: x, bubbles: true }));
+  assert.ok(!tip.hidden, "tooltip shown");
+  const d = new Date(t1);
+  const hhmm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  assert.match(tip.textContent, new RegExp(`${hhmm}\\s*21,4°`));
+  assert.match(tip.textContent, /21,1–21,8°/);
+  assert.match(tip.textContent, /cieľ teraz 23,0°/);
+  assert.ok(!card.querySelector(".sh-cur").hidden);
+
+  // pravy okraj = aktualna teplota
+  w.dispatchEvent(new window.MouseEvent("pointermove", { clientX: 240, bubbles: true }));
+  assert.match(tip.textContent, /teraz\s*22,5°/);
+
+  w.dispatchEvent(new window.MouseEvent("pointerleave", { bubbles: true }));
+  // MouseEvent nema pointerType "mouse" -> tooltip ostava (ako pri dotyku); pointercancel ho skryje
+  w.dispatchEvent(new window.MouseEvent("pointercancel", { bubbles: true }));
+  assert.ok(tip.hidden);
+});
+
+// ------------------------------------------------------------------ Kurit teraz (boost)
+
+function boostHass(stavAttrs) {
+  const hass = buildHass({ stavAttrs });
+  const calls = [];
+  hass.callService = (domain, service, data) => { calls.push({ domain, service, data }); return Promise.resolve(); };
+  return { hass, calls };
+}
+
+test("boost: footer button opens picker, start calls smart_heating.boost with temperature and minutes", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const { hass, calls } = boostHass({});
+  card.hass = hass;
+  document.body.appendChild(card);
+
+  const panel = card.querySelector(".sh-bst");
+  assert.ok(panel.hidden);
+  card.querySelector(".sh-bstb").click();
+  assert.ok(!panel.hidden);
+  assert.match(panel.textContent, /23,0\s*°C/);                     // predvolene denna teplota
+  panel.querySelector('[data-bt="+"]').click();
+  assert.match(card.querySelector(".sh-bst").textContent, /23,5\s*°C/);
+  card.querySelector('.sh-bst [data-bd="h3"]').click();
+  card.querySelector('.sh-bst [data-bst="go"]').click();
+  assert.deepStrictEqual(calls.map((c) => [c.domain, c.service]), [["smart_heating", "boost"]]);
+  assert.strictEqual(calls[0].data.zone_id, ZONE_ID);
+  assert.strictEqual(calls[0].data.temperature, 23.5);
+  assert.strictEqual(calls[0].data.minutes, 180);
+  assert.ok(card.querySelector(".sh-bst").hidden, "picker closes after start");
+});
+
+test("boost: 'until next block' option uses next_block attribute", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const next = new Date(Date.now() + 95 * 60000);
+  const { hass, calls } = boostHass({ next_block: next.toISOString() });
+  card.hass = hass;
+  document.body.appendChild(card);
+  card.querySelector(".sh-bstb").click();
+  const hhmm = `${next.getHours()}:${String(next.getMinutes()).padStart(2, "0")}`;
+  const opt = card.querySelector('.sh-bst [data-bd="next"]');
+  assert.strictEqual(opt.textContent, `do ${hhmm}`);
+  opt.click();
+  card.querySelector('.sh-bst [data-bst="go"]').click();
+  assert.strictEqual(calls[0].data.until_next_block, true);
+  assert.strictEqual(calls[0].data.minutes, undefined);
+});
+
+test("boost: running boost shows target, end time, +1 h and end", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const until = new Date(Date.now() + 80 * 60000);
+  const { hass, calls } = boostHass({ boost_active: true, boost_until: until.toISOString(), boost_target: 22 });
+  card.hass = hass;
+  document.body.appendChild(card);
+  const panel = card.querySelector(".sh-bst");
+  assert.ok(!panel.hidden);
+  const hhmm = `${until.getHours()}:${String(until.getMinutes()).padStart(2, "0")}`;
+  assert.match(panel.textContent, new RegExp(`Boost 22,0 °C do ${hhmm}`));
+  assert.ok(card.querySelector(".sh-bstb").classList.contains("on"));
+  panel.querySelector('[data-bst="add"]').click();
+  panel.querySelector('[data-bst="stop"]').click();
+  assert.deepStrictEqual(calls.map((c) => c.service), ["boost", "boost_cancel"]);
+  assert.strictEqual(calls[0].data.add, true);
+  assert.strictEqual(calls[0].data.minutes, 60);
+});
+
+test("boost: button hidden in cooling season", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const { hass } = boostHass({ season: "Chladenie" });
+  card.hass = hass;
+  document.body.appendChild(card);
+  assert.ok(card.querySelector(".sh-bstb").hidden);
+});

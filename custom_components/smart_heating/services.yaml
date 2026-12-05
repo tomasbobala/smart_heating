@@ -34,3 +34,39 @@ zone_resume:
       selector:
         text:
 send_weekly_report:
+boost:
+  fields:
+    zone_id:
+      required: true
+      example: "9b236916"
+      selector:
+        text:
+    temperature:
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: "°C"
+    minutes:
+      selector:
+        number:
+          min: 5
+          max: 1440
+          step: 5
+          unit_of_measurement: min
+    until_next_block:
+      selector:
+        boolean:
+    override_tariff:
+      selector:
+        boolean:
+    add:
+      selector:
+        boolean:
+boost_cancel:
+  fields:
+    zone_id:
+      required: true
+      selector:
+        text:
