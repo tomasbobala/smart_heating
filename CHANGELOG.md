@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.01
+First stable release after 0.28.2, now with **calendar versions**
+`YEAR.MONTH.RELEASE` (e.g. `2026.12.01`, next one in the same month
+`2026.12.02`). HACS sees it as newer than every 0.x version. Contains all
+changes of the 0.29.0 betas below, in short:
+- **Start heating (coming home)** button in the overview card and services
+  `smart_heating.coming_home` / `coming_home_cancel`.
+- **Heat now (boost)** from the room card, services `smart_heating.boost` /
+  `boost_cancel`.
+- **Savings** (optimal stop before night, pre-heat before high tariff, weather,
+  nobody home, coming home by GPS, mild setback in frost).
+- **Weekly heating report** every Sunday.
+- **24 h chart** with actual and target temperature (new sensor
+  `sensor.smart_heating_<id>_ciel`) and a tooltip.
+- **Fireplace tile** with the fireplace temperature; the fireplace is ignored
+  while a room heats from the solar surplus, and after the surplus the
+  fireplace threshold follows the temperature the surplus reached.
+- **AC short-cycle protection** (heating with a fixed setpoint and cooling):
+  the AC runs and pauses at least 10 min.
+- Fixes: a switched-off room no longer heats from the surplus, frost protection
+  also in Off mode and over manual takeover, kW solar sensors, a restart no
+  longer switches off rooms set to Off.
+- Removed: overshoot compensation and felt-temperature target reduction (they
+  kept rooms below target), the Repairs warning about solar accumulation above
+  the fireplace threshold.
+
 ## 0.29.0b6 (beta)
 - **Cooling: AC short-cycle protection.** Cooling with an external thermometer
   used the same hysteresis as heating but without the 10 min minimum run/pause
