@@ -1,7 +1,5 @@
 <p align="center">
-  <a href="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/custom_components/smart_heating/brand/icon.png">
-    <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/custom_components/smart_heating/brand/icon.png" width="120" alt="Smart Heating logo">
-  </a>
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/banner.sk.svg" width="100%" alt="Smart Heating - viaczónové kúrenie a chladenie pre Home Assistant">
 </p>
 
 # Smart Heating
@@ -32,11 +30,14 @@ má vlastné pravidlá, ale zdieľa spoločné globálne nastavenia.
   <br>
   <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/statistics.png" width="100%" alt="Panel Štatistiky v prehľadovej karte">
   <br>
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/warmups.png" width="100%" alt="Panel Nábehy a dynamické predkúrenie">
+  <br>
   <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/overview-settings.png" width="100%" alt="Nastavenia integrácie priamo v prehľadovej karte">
   <br>
-  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/card-settings.png" width="32%" alt="Karta zóny - otvorené nastavenia">
-  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/global-settings.png" width="32%" alt="Formulár Globálne nastavenia">
-  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/edit-zone.png" width="32%" alt="Formulár Upraviť zónu">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/card-settings.png" width="24%" alt="Karta zóny - otvorené nastavenia">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/boost.png" width="24%" alt="Kúriť teraz (boost) v karte zóny">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/global-settings.png" width="24%" alt="Formulár Globálne nastavenia">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/edit-zone.png" width="24%" alt="Formulár Upraviť zónu">
 </p>
 
 ---

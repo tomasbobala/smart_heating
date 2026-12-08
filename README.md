@@ -1,7 +1,5 @@
 <p align="center">
-  <a href="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/custom_components/smart_heating/brand/icon.png">
-    <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/custom_components/smart_heating/brand/icon.png" width="120" alt="Smart Heating logo">
-  </a>
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/banner.svg" width="100%" alt="Smart Heating - multi-zone heating and cooling for Home Assistant">
 </p>
 
 # Smart Heating
@@ -32,11 +30,14 @@ zone has its own rules but shares common global settings.
   <br>
   <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/statistics.png" width="100%" alt="Statistics panel in the overview card">
   <br>
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/warmups.png" width="100%" alt="Warm-ups and dynamic pre-heating panel">
+  <br>
   <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/overview-settings.png" width="100%" alt="Integration settings right in the overview card">
   <br>
-  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/card-settings.png" width="32%" alt="Smart Heating zone card - settings open">
-  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/global-settings.png" width="32%" alt="Global settings form">
-  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/edit-zone.png" width="32%" alt="Edit zone form">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/card-settings.png" width="24%" alt="Smart Heating zone card - settings open">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/boost.png" width="24%" alt="Heat now (boost) in the zone card">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/global-settings.png" width="24%" alt="Global settings form">
+  <img src="https://raw.githubusercontent.com/tomasbobala/smart_heating/main/docs/screenshots/edit-zone.png" width="24%" alt="Edit zone form">
 </p>
 
 ---

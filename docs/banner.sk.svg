@@ -1,0 +1,302 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="t d" xml:lang="sk">
+<title id="t">Smart Heating</title>
+<desc id="d">Viaczónové kúrenie a chladenie pre Home Assistant: každá izba s vlastným rozvrhom, kúrenie z prebytku FVE, ohľad na krb, naučený nábeh, príchod podľa GPS a spustenie kúrenia jedným ťuknutím.</desc>
+<defs>
+  <radialGradient id="glow" cx="0.08" cy="1" r="0.9"><stop offset="0" stop-color="#ff7a2f" stop-opacity="0.22"/><stop offset="0.45" stop-color="#ff7a2f" stop-opacity="0.05"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glow2" cx="0.92" cy="0" r="0.7"><stop offset="0" stop-color="#3fb37f" stop-opacity="0.10"/><stop offset="1" stop-color="#3fb37f" stop-opacity="0"/></radialGradient>
+  <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#c4410f"/><stop offset="0.6" stop-color="#e8571a"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient>
+  <linearGradient id="heat" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#c4410f"/><stop offset="1" stop-color="#ff9a52"/></linearGradient>
+  <linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a3d" stop-opacity="0.35"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></linearGradient>
+  <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#ffffff" fill-opacity="0.045"/></pattern>
+  <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#ffffff" stroke-opacity="0.035"/></pattern>
+  <clipPath id="mapclip"><rect width="528" height="290" rx="22"/></clipPath>
+  <path id="logo" d="M30 0C38 7 52 22 52 45C52 60 44 74 35 85C30 91 27 97 26 104C10 92 0 76 0 58C0 40 12 28 22 24C21 31 22 37 27 38C33 39 35 31 33 24C32 15 31 8 30 0Z"/>
+  <style>
+    text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+    .h{font-size:42px;font-weight:700;fill:#f6f3ef;letter-spacing:-.5px}
+    .sub{font-size:19px;fill:#a3a6ad}
+    .eye{font-size:14px;font-weight:600;fill:#ff8a3d;letter-spacing:2px}
+    .lbl{font-size:15px;fill:#a3a6ad}
+    .val{font-size:30px;font-weight:700;fill:#f6f3ef}
+    .dec{font-size:17px;font-weight:600;fill:#a3a6ad}
+    .sm{font-size:13px;fill:#a3a6ad}
+    .s{opacity:0;animation:win 21s infinite both}
+    @keyframes win{0%{opacity:0;transform:translateY(16px)}2.57%{opacity:1;transform:translateY(0)}12.86%{opacity:1;transform:translateY(0)}14.29%{opacity:0;transform:translateY(-10px)}100%{opacity:0;transform:translateY(-10px)}}
+    .pop{transform-box:fill-box;transform-origin:center;animation:pop 21s infinite both}
+    @keyframes pop{0%{opacity:0;transform:scale(.88)}2.57%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
+    .grow{transform-box:fill-box;transform-origin:50% 100%;animation:grow 21s infinite both}
+    @keyframes grow{0%,2.57%{transform:scaleY(0)}7.71%{transform:scaleY(1)}100%{transform:scaleY(1)}}
+    .draw{stroke-dasharray:640;animation:draw 21s infinite both}
+    @keyframes draw{0%,1.71%{stroke-dashoffset:640}9.43%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}
+    .spin{transform-box:fill-box;transform-origin:center;animation:spin 14s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .flick{transform-box:fill-box;transform-origin:50% 100%;animation:flick .9s ease-in-out infinite alternate}
+    @keyframes flick{0%{transform:scale(1,1) skewX(0)}50%{transform:scale(1.04,.96) skewX(-2deg)}100%{transform:scale(.97,1.05) skewX(2deg)}}
+    .breath{animation:breath 1.6s ease-in-out infinite alternate}
+    @keyframes breath{from{opacity:.55}to{opacity:1}}
+    .pause{animation:pause 21s infinite both}
+    @keyframes pause{0%,4.29%{opacity:0}6.86%{opacity:1}100%{opacity:1}}
+    .ripple{transform-box:fill-box;transform-origin:center;animation:ripple 21s infinite both}
+    @keyframes ripple{0%,4.29%{opacity:0;transform:scale(.2)}5.14%{opacity:.55;transform:scale(.3)}9.05%{opacity:0;transform:scale(1.6)}100%{opacity:0;transform:scale(1.6)}}
+    .press{transform-box:fill-box;transform-origin:center;animation:press 21s infinite both}
+    @keyframes press{0%,4.29%{transform:scale(1)}5.14%{transform:scale(.95)}6.43%{transform:scale(1)}100%{transform:scale(1)}}
+    .lit{animation:lit 21s infinite both}
+    @keyframes lit{0%,5.14%{opacity:0}6.86%{opacity:1}100%{opacity:1}}
+    .unlit{animation:unlit 21s infinite both}
+    @keyframes unlit{0%,5.14%{opacity:1}6.86%{opacity:0}100%{opacity:0}}
+    .geo{animation:geo 21s infinite both}
+    @keyframes geo{0%,5.95%{opacity:.3}7.14%{opacity:1}100%{opacity:1}}
+    .pin{animation:pin 21s ease-in-out infinite both}
+    @keyframes pin{0.00%{transform:translate(70px,232px)}1.43%{transform:translate(70px,232px)}3.57%{transform:translate(190px,206px)}5.48%{transform:translate(270px,160px)}7.14%{transform:translate(346px,146px)}100%{transform:translate(346px,146px)}}
+    .brand{animation:brand 21s infinite both}
+    @keyframes brand{0%{opacity:1}83.81%{opacity:1}85.71%{opacity:0}99.5%{opacity:0}100%{opacity:1}}
+    .prog{transform-box:fill-box;transform-origin:0 50%;animation:prog 21s linear infinite both}
+    @keyframes prog{0%{opacity:1;transform:scaleX(0)}14.14%{opacity:1;transform:scaleX(1)}14.29%{opacity:0;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1)}}
+    .logo{transform-box:fill-box;transform-origin:50% 100%;animation:logo 21s infinite both}
+    @keyframes logo{0%{opacity:0;transform:scale(.4) translateY(30px)}3.43%{opacity:1;transform:scale(1.06)}5.14%{transform:scale(1)}12.86%{opacity:1;transform:scale(1)}14.29%{opacity:0}100%{opacity:0}}
+    .d2{animation-delay:3s}.d3{animation-delay:6s}.d4{animation-delay:9s}.d5{animation-delay:12s}.d6{animation-delay:15s}.d7{animation-delay:18s}
+    @media (prefers-reduced-motion:reduce){.s,.pop,.grow,.draw,.spin,.flick,.breath,.pause,.ripple,.press,.lit,.unlit,.geo,.pin,.brand,.prog,.logo{animation:none}.d7{opacity:1}.brand,.unlit{opacity:0}.pin{transform:translate(346px,146px)}}
+  </style>
+</defs>
+<rect width="1280" height="400" rx="20" fill="#0f1013"/>
+<rect width="1280" height="400" rx="20" fill="url(#dots)"/>
+<rect width="1280" height="400" rx="20" fill="url(#glow)"/>
+<rect width="1280" height="400" rx="20" fill="url(#glow2)"/>
+<rect x=".5" y=".5" width="1279" height="399" rx="19.5" fill="none" stroke="#ffffff" stroke-opacity=".07"/>
+<g class="brand">
+  <use href="#logo" transform="translate(80 46) scale(.27)" fill="url(#flame)"/>
+  <text x="104" y="70" font-size="17" font-weight="600" fill="#f6f3ef">Smart Heating</text>
+  <text x="226" y="70" font-size="15" fill="#6d7078">pre Home Assistant</text>
+  <rect x="80" y="340" width="40" height="4" rx="2" fill="#2a2c31"/>
+  <rect x="128" y="340" width="40" height="4" rx="2" fill="#2a2c31"/>
+  <rect x="176" y="340" width="40" height="4" rx="2" fill="#2a2c31"/>
+  <rect x="224" y="340" width="40" height="4" rx="2" fill="#2a2c31"/>
+  <rect x="272" y="340" width="40" height="4" rx="2" fill="#2a2c31"/>
+  <rect x="320" y="340" width="40" height="4" rx="2" fill="#2a2c31"/>
+  <rect class="prog" x="80" y="340" width="40" height="4" rx="2" fill="#ff8a3d"/>
+  <rect class="prog d2" x="128" y="340" width="40" height="4" rx="2" fill="#ff8a3d"/>
+  <rect class="prog d3" x="176" y="340" width="40" height="4" rx="2" fill="#ff8a3d"/>
+  <rect class="prog d4" x="224" y="340" width="40" height="4" rx="2" fill="#ff8a3d"/>
+  <rect class="prog d5" x="272" y="340" width="40" height="4" rx="2" fill="#ff8a3d"/>
+  <rect class="prog d6" x="320" y="340" width="40" height="4" rx="2" fill="#ff8a3d"/>
+</g>
+<g class="s">
+  <text x="80" y="150" class="eye">VIACZÓNOVÉ KÚRENIE</text>
+  <text x="80" y="200" class="h">Každá izba po svojom</text>
+  <text x="80" y="238" class="sub">Podlaha, klimatizácia aj radiátory. Každá zóna</text>
+  <text x="80" y="264" class="sub">má vlastný rozvrh, prítomnosť a ochranu pred mrazom.</text>
+
+  <g transform="translate(672 64)">
+    <g transform="translate(0 0)"><g class="pop" style="animation-delay:0.10s">
+      <rect width="168" height="128" rx="16" fill="#211a14" stroke="#ff8a3d" stroke-opacity=".55"/>
+      <text x="18" y="32" class="lbl" style="fill:#ffb27a">Obývačka</text>
+      <text x="18" y="76" class="val">22<tspan class="dec">,9°</tspan></text>
+      <path d="M18 108 L40 104 L62 106 L84 98 L106 100 L128 92 L150 94" fill="none" stroke="#ff8a3d" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="150" cy="30" r="5" fill="#ff8a3d" class="breath"/>
+    </g></g>
+    <g transform="translate(184 0)"><g class="pop" style="animation-delay:0.25s">
+      <rect width="168" height="128" rx="16" fill="#18201c" stroke="#3fb37f" stroke-opacity=".5"/>
+      <text x="18" y="32" class="lbl" style="fill:#8fd1ad">Kúpeľňa</text>
+      <text x="18" y="76" class="val">24<tspan class="dec">,0°</tspan></text>
+      <path d="M18 104 L40 100 L62 101 L84 97 L106 98 L128 96 L150 96" fill="none" stroke="#3fb37f" stroke-width="2.5" stroke-linecap="round"/>
+    </g></g>
+    <g transform="translate(368 0)"><g class="pop" style="animation-delay:0.40s">
+      <rect width="168" height="128" rx="16" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/>
+      <text x="18" y="32" class="lbl">Chodba</text>
+      <text x="18" y="76" class="val">21<tspan class="dec">,5°</tspan></text>
+      <path d="M18 100 L40 102 L62 99 L84 101 L106 100 L128 102 L150 100" fill="none" stroke="#6d7078" stroke-width="2.5" stroke-linecap="round"/>
+    </g></g>
+    <g transform="translate(0 144)"><g class="pop" style="animation-delay:0.55s">
+      <rect width="168" height="128" rx="16" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/>
+      <text x="18" y="32" class="lbl">Spálňa</text>
+      <text x="18" y="76" class="val">21<tspan class="dec">,0°</tspan></text>
+      <path d="M18 98 L40 100 L62 102 L84 100 L106 103 L128 101 L150 102" fill="none" stroke="#6d7078" stroke-width="2.5" stroke-linecap="round"/>
+    </g></g>
+    <g transform="translate(184 144)"><g class="pop" style="animation-delay:0.70s">
+      <rect width="168" height="128" rx="16" fill="#211a14" stroke="#ff8a3d" stroke-opacity=".55"/>
+      <text x="18" y="32" class="lbl" style="fill:#ffb27a">Detská izba</text>
+      <text x="18" y="76" class="val">22<tspan class="dec">,5°</tspan></text>
+      <path d="M18 110 L40 108 L62 104 L84 105 L106 98 L128 96 L150 92" fill="none" stroke="#ff8a3d" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="150" cy="30" r="5" fill="#ff8a3d" class="breath"/>
+    </g></g>
+    <g transform="translate(368 144)"><g class="pop" style="animation-delay:0.85s">
+      <rect width="168" height="128" rx="16" fill="#161d24" stroke="#4aa3ff" stroke-opacity=".45"/>
+      <text x="18" y="32" class="lbl" style="fill:#8cc4ff">Pracovňa · AC</text>
+      <text x="18" y="76" class="val">23<tspan class="dec">,0°</tspan></text>
+      <path d="M18 92 L40 94 L62 97 L84 99 L106 100 L128 101 L150 101" fill="none" stroke="#4aa3ff" stroke-width="2.5" stroke-linecap="round"/>
+    </g></g>
+  </g>
+</g>
+<g class="s d2">
+  <text x="80" y="150" class="eye">PREBYTOK Z FVE</text>
+  <text x="80" y="200" class="h">Kúri zo slnka</text>
+  <text x="80" y="238" class="sub">Päťstupňová kaskáda mení prebytok z FVE</text>
+  <text x="80" y="264" class="sub">na teplo uložené v podlahe - zadarmo.</text>
+
+  <g transform="translate(760 120)">
+    <g class="spin" fill="none" stroke="#f5b942" stroke-width="5" stroke-linecap="round">
+      <line x1="0" y1="-74" x2="0" y2="-60"/><line x1="0" y1="60" x2="0" y2="74"/><line x1="-74" y1="0" x2="-60" y2="0"/><line x1="60" y1="0" x2="74" y2="0"/>
+      <line x1="-52" y1="-52" x2="-42" y2="-42"/><line x1="42" y1="42" x2="52" y2="52"/><line x1="-52" y1="52" x2="-42" y2="42"/><line x1="42" y1="-42" x2="52" y2="-52"/>
+    </g>
+    <circle r="44" fill="#f5b942"/>
+    <circle r="44" fill="#ffd27a" class="breath"/>
+    <text y="132" text-anchor="middle" font-size="26" font-weight="700" fill="#f5b942">+1,8 kW</text>
+    <text y="156" text-anchor="middle" class="sm">teplo zadarmo · batéria 95 %</text>
+  </g>
+  <g transform="translate(900 60)">
+    <g fill="#24262b">
+      <rect x="0" y="60" width="44" height="190" rx="10"/><rect x="60" y="60" width="44" height="190" rx="10"/><rect x="120" y="60" width="44" height="190" rx="10"/>
+      <rect x="180" y="60" width="44" height="190" rx="10"/><rect x="240" y="60" width="44" height="190" rx="10"/>
+    </g>
+    <rect class="grow" style="animation-delay:3.2s" x="0" y="80" width="44" height="170" rx="10" fill="url(#heat)"/>
+    <rect class="grow" style="animation-delay:3.45s" x="60" y="100" width="44" height="150" rx="10" fill="url(#heat)"/>
+    <rect class="grow" style="animation-delay:3.7s" x="120" y="128" width="44" height="122" rx="10" fill="url(#heat)"/>
+    <rect class="grow" style="animation-delay:3.95s" x="180" y="168" width="44" height="82" rx="10" fill="url(#heat)" fill-opacity=".75"/>
+    <rect class="grow" style="animation-delay:4.2s" x="240" y="214" width="44" height="36" rx="10" fill="url(#heat)" fill-opacity=".5"/>
+    <g text-anchor="middle" font-size="15" font-weight="600" fill="#a3a6ad">
+      <text x="22" y="280">P1</text><text x="82" y="280">P2</text><text x="142" y="280">P3</text><text x="202" y="280">P4</text><text x="262" y="280">P5</text>
+    </g>
+  </g>
+</g>
+<g class="s d3">
+  <text x="80" y="150" class="eye">KRB</text>
+  <text x="80" y="200" class="h">Horí krb? Izby počkajú.</text>
+  <text x="80" y="238" class="sub">Zóny pri krbe sa pozastavia a samy sa vrátia.</text>
+  <text x="80" y="264" class="sub">Teplo zo slnka si s krbom nikdy nepomýli.</text>
+
+  <g transform="translate(690 70)">
+    <rect x="0" y="0" width="250" height="260" rx="22" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".08"/>
+    <rect x="40" y="200" width="170" height="14" rx="7" fill="#3a2a20"/>
+    <g transform="translate(125 205)">
+      <g class="flick"><use href="#logo" transform="translate(-52 -208) scale(2)" fill="url(#flame)"/></g>
+      <g class="flick" style="animation-duration:.7s"><use href="#logo" transform="translate(-22 -110) scale(.85)" fill="#ffb05a" fill-opacity=".85"/></g>
+    </g>
+    <text x="125" y="246" text-anchor="middle" font-size="22" font-weight="700" fill="#f6f3ef">28,4 °C</text>
+  </g>
+  <g transform="translate(964 96)">
+    <g transform="translate(0 0)"><g class="pop" style="animation-delay:6.30s">
+      <rect width="236" height="64" rx="14" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/>
+      <text x="20" y="40" font-size="18" font-weight="600" fill="#f6f3ef">Obývačka</text>
+      <g class="pause" style="animation-delay:6.0s"><rect x="110" y="18" width="108" height="28" rx="14" fill="#2b2016"/><text x="164" y="37" text-anchor="middle" font-size="13" font-weight="600" fill="#ffb27a">pozastavené</text></g>
+    </g></g>
+    <g transform="translate(0 80)"><g class="pop" style="animation-delay:6.45s">
+      <rect width="236" height="64" rx="14" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/>
+      <text x="20" y="40" font-size="18" font-weight="600" fill="#f6f3ef">Chodba</text>
+      <g class="pause" style="animation-delay:6.2s"><rect x="110" y="18" width="108" height="28" rx="14" fill="#2b2016"/><text x="164" y="37" text-anchor="middle" font-size="13" font-weight="600" fill="#ffb27a">pozastavené</text></g>
+    </g></g>
+    <g transform="translate(0 160)"><g class="pop" style="animation-delay:6.60s">
+      <rect width="236" height="64" rx="14" fill="#18201c" stroke="#3fb37f" stroke-opacity=".45"/>
+      <text x="20" y="40" font-size="18" font-weight="600" fill="#f6f3ef">Kúpeľňa</text>
+      <rect x="164" y="18" width="54" height="28" rx="14" fill="#1f3a2c"/><text x="191" y="37" text-anchor="middle" font-size="13" font-weight="600" fill="#8fd1ad">kúri</text>
+    </g></g>
+  </g>
+</g>
+<g class="s d4">
+  <text x="80" y="150" class="eye">SAMOUČENIE</text>
+  <text x="80" y="200" class="h">Teplo presne načas</text>
+  <text x="80" y="238" class="sub">Naučí sa, ako rýchlo sa každá izba zohreje, a začne</text>
+  <text x="80" y="264" class="sub">skôr - podľa predpovede počasia a tarify.</text>
+
+  <g transform="translate(690 60)">
+    <rect width="510" height="270" rx="22" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".08"/>
+    <g stroke="#ffffff" stroke-opacity=".06"><line x1="30" y1="70" x2="480" y2="70"/><line x1="30" y1="130" x2="480" y2="130"/><line x1="30" y1="190" x2="480" y2="190"/></g>
+    <path d="M30 190 H300 V70 H480" fill="none" stroke="#3fb37f" stroke-width="3" stroke-dasharray="9 7"/>
+    <path class="draw d4" d="M30 196 C90 194 170 196 228 192 C262 188 270 120 300 90 C330 70 380 72 480 70" fill="none" stroke="#ff8a3d" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M30 196 C90 194 170 196 228 192 C262 188 270 120 300 90 C330 70 380 72 480 70 V230 H30Z" fill="url(#area)" class="lit" style="animation-delay:10s"/>
+    <g class="pop" style="animation-delay:10.1s">
+      <line x1="228" y1="210" x2="228" y2="180" stroke="#ff8a3d" stroke-width="2"/>
+      <rect x="140" y="214" width="176" height="34" rx="17" fill="#2b2016"/>
+      <text x="228" y="236" text-anchor="middle" font-size="14" font-weight="600" fill="#ffb27a">štart o 22 min skôr</text>
+    </g>
+    <g class="pop" style="animation-delay:10.3s">
+      <rect x="330" y="26" width="140" height="32" rx="16" fill="#1f3a2c"/>
+      <text x="400" y="47" text-anchor="middle" font-size="14" font-weight="600" fill="#8fd1ad">06:00 · 22 °C</text>
+    </g>
+    <g font-size="12" fill="#6d7078"><text x="30" y="216">04:00</text><text x="440" y="216">07:00</text></g>
+  </g>
+</g>
+<g class="s d5">
+  <text x="80" y="150" class="eye">POLOHA</text>
+  <text x="80" y="200" class="h">Teplo skôr, než prídete</text>
+  <text x="80" y="238" class="sub">GPS v telefóne vie, kto sa blíži domov.</text>
+  <text x="80" y="264" class="sub">Do 10 km sa jeho izby samy prepnú na komfort.</text>
+
+  <g transform="translate(672 55)">
+    <g clip-path="url(#mapclip)">
+      <rect width="528" height="290" fill="#15171b"/>
+      <rect width="528" height="290" fill="url(#grid)"/>
+      <path d="M-10 70 C120 90 200 40 330 60 S520 40 540 30" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="10"/>
+      <path d="M-10 268 C80 250 140 262 230 236 S400 210 540 250" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="8"/>
+      <path d="M150 300 C160 220 120 160 170 -10" fill="none" stroke="#ffffff" stroke-opacity=".04" stroke-width="8"/>
+      <path d="M40 0 C60 60 30 120 70 160 S60 260 90 300" fill="none" stroke="#4aa3ff" stroke-opacity=".08" stroke-width="14"/>
+    </g>
+    <rect width="528" height="290" rx="22" fill="none" stroke="#ffffff" stroke-opacity=".08"/>
+    <g class="geo d5">
+      <circle cx="430" cy="140" r="96" fill="#3fb37f" fill-opacity=".07" stroke="#3fb37f" stroke-width="2" stroke-dasharray="6 6"/>
+      <text x="430" y="66" text-anchor="middle" font-size="12" font-weight="600" fill="#8fd1ad">10 km</text>
+    </g>
+    <path d="M70 232 L190 206 L270 160 L346 146 L430 140" fill="none" stroke="#4aa3ff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 9"/>
+    <circle class="ripple" style="animation-delay:13.6s" cx="430" cy="140" r="40" fill="#ff8a3d"/>
+    <g transform="translate(430 140)">
+      <circle r="27" fill="#1a1b1f" stroke="#3fb37f" stroke-opacity=".6" stroke-width="2"/>
+      <path d="M0 -16 L18 -2 L13 -2 L13 15 L-13 15 L-13 -2 L-18 -2 Z" fill="#3fb37f" class="unlit" style="animation-delay:12.5s"/>
+      <path d="M0 -16 L18 -2 L13 -2 L13 15 L-13 15 L-13 -2 L-18 -2 Z" fill="#ff8a3d" class="lit" style="animation-delay:12.5s"/>
+    </g>
+    <g class="pin d5">
+      <circle r="22" fill="#4aa3ff" fill-opacity=".18"/>
+      <circle r="13" fill="#4aa3ff" stroke="#0f1013" stroke-width="3"/>
+      <circle cy="-3" r="3.6" fill="#0f1013"/><path d="M-6 6 C-6 1 6 1 6 6Z" fill="#0f1013"/>
+    </g>
+    <text x="26" y="40" font-size="14" fill="#a3a6ad">Cestou domov</text>
+    <text x="26" y="74" font-size="30" font-weight="700" fill="#f6f3ef" class="unlit" style="animation-delay:12.3s">18 km</text>
+    <text x="26" y="74" font-size="30" font-weight="700" fill="#8fd1ad" class="lit" style="animation-delay:12.3s">8 km</text>
+    <g transform="translate(265 240)"><g class="pop" style="animation-delay:13.6s">
+      <rect width="235" height="38" rx="19" fill="#2b2016" stroke="#ff8a3d" stroke-opacity=".6"/>
+      <use href="#logo" transform="translate(16 9) scale(.19)" fill="url(#flame)"/>
+      <text x="130.5" y="24" text-anchor="middle" font-size="14" font-weight="600" fill="#ffb27a">Kúri sa · doma o 14 min</text>
+    </g></g>
+  </g>
+</g>
+<g class="s d6">
+  <text x="80" y="150" class="eye">JEDNÝM ŤUKNUTÍM</text>
+  <text x="80" y="200" class="h">Idete domov? Ťuknite.</text>
+  <text x="80" y="238" class="sub">Spustenie kúrenia, boost izby, príchod cez GPS,</text>
+  <text x="80" y="264" class="sub">týždenný report a štatistiky energie.</text>
+
+  <g transform="translate(730 52)">
+    <rect width="300" height="296" rx="26" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".08"/>
+    <text x="28" y="48" font-size="15" fill="#a3a6ad">Nikto doma</text>
+    <text x="28" y="84" font-size="30" font-weight="700" fill="#f6f3ef">18,5 °C</text>
+    <g class="press" style="animation-delay:15s">
+      <rect x="28" y="118" width="244" height="64" rx="16" fill="#2b2016" stroke="#ff8a3d" stroke-opacity=".8"/>
+      <use href="#logo" transform="translate(52 133) scale(.32)" fill="url(#flame)"/>
+      <text x="158" y="157" text-anchor="middle" font-size="19" font-weight="700" fill="#ffb27a">Začať kúriť</text>
+    </g>
+    <circle class="ripple" style="animation-delay:15s" cx="150" cy="150" r="70" fill="#ff8a3d"/>
+    <g class="pop" style="animation-delay:16.4s">
+      <rect x="28" y="206" width="244" height="58" rx="14" fill="#1f3a2c"/>
+      <text x="150" y="232" text-anchor="middle" font-size="15" font-weight="600" fill="#8fd1ad">Príchod do 20:30</text>
+      <text x="150" y="252" text-anchor="middle" font-size="13" fill="#6fae8c">izby v Auto kúria na komfort</text>
+    </g>
+  </g>
+  <g transform="translate(1062 92)" font-size="14" font-weight="600">
+    <g transform="translate(0 0)"><g class="pop" style="animation-delay:15.50s"><rect width="138" height="50" rx="14" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/><text x="69" y="31" text-anchor="middle" fill="#f6f3ef">Boost 1 h</text></g></g>
+    <g transform="translate(0 66)"><g class="pop" style="animation-delay:15.65s"><rect width="138" height="50" rx="14" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/><text x="69" y="31" text-anchor="middle" fill="#f6f3ef">Štatistiky</text></g></g>
+    <g transform="translate(0 132)"><g class="pop" style="animation-delay:15.80s"><rect width="138" height="50" rx="14" fill="#1a1b1f" stroke="#ffffff" stroke-opacity=".1"/><text x="69" y="31" text-anchor="middle" fill="#f6f3ef">Týždenný report</text></g></g>
+  </g>
+</g>
+<g class="s d7">
+  <g class="logo d7"><use href="#logo" transform="translate(360 118) scale(1.55)" fill="url(#flame)"/></g>
+  <text x="470" y="206" font-size="76" font-weight="800" fill="#f6f3ef" letter-spacing="-2">Smart Heating</text>
+  <text x="474" y="250" font-size="22" fill="#a3a6ad">Viaczónové kúrenie a chladenie pre Home Assistant</text>
+  <g font-size="14" font-weight="600" fill="#ffb27a" transform="translate(474 280)">
+    <rect x="0" width="87" height="30" rx="15" fill="#2b2016"/><text x="43.5" y="20" text-anchor="middle">Podlaha</text>
+    <rect x="97" width="70" height="30" rx="15" fill="#2b2016"/><text x="132" y="20" text-anchor="middle">Klíma</text>
+    <rect x="177" width="103" height="30" rx="15" fill="#2b2016"/><text x="228.5" y="20" text-anchor="middle">Radiátory</text>
+    <rect x="290" width="54" height="30" rx="15" fill="#2b2016"/><text x="317" y="20" text-anchor="middle">FVE</text>
+    <rect x="354" width="54" height="30" rx="15" fill="#2b2016"/><text x="381" y="20" text-anchor="middle">Krb</text>
+    <rect x="418" width="54" height="30" rx="15" fill="#2b2016"/><text x="445" y="20" text-anchor="middle">GPS</text>
+    <rect x="482" width="79" height="30" rx="15" fill="#2b2016"/><text x="521.5" y="20" text-anchor="middle">Tarifa</text>
+  </g>
+</g>
+</svg>
