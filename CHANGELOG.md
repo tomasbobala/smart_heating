@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.29.0b6 (beta)
+- **Cooling: AC short-cycle protection.** Cooling with an external thermometer
+  used the same hysteresis as heating but without the 10 min minimum run/pause
+  from b5, so a jumping thermometer (or the battery around its threshold) could
+  switch the AC every minute. Now the AC cools and pauses at least 10 min. A low
+  battery still stops cooling at once; the restart waits for the pause.
+- Shared helper for the minimum switch time (heating and cooling).
+- Tests: cooling (battery, hysteresis, notifications, device commands), zone
+  entities through real HA service calls (restore after restart, thermostat
+  modes, switches, times, numbers, buttons, all integration services), arrival
+  detection, auto season, holiday notification, radiator + floor source,
+  implausible room temperature; card: mode/season chips, time inputs, keyboard
+  on switches and tiles, boost controls, emergency/boost tiles, zones filter,
+  editor fields. Python coverage 93 % → 96 %.
+
 ## 0.29.0b5 (beta)
 - **Removed: overshoot compensation** (`eco_prekmit`). It sent the thermostat a
   setpoint up to 1 °C below the zone target; together with the thermostat's own

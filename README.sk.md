@@ -590,7 +590,7 @@ nastavení (Options Flow).
 | `number..._boost_hodiny` | trvanie Boostu |
 | `number..._ac_priorita_rozdiel` / `_ac_priorita_minuty` | **len `floor_ac`**: kedy nastúpi podlaha ako záloha |
 | `number..._ac_setpoint_teplota` | **len `floor_ac`**: fyzický setpoint AC pri kúrení (s ext. teplomerom) |
-| `number..._ac_hysterezia` | **len `floor_ac`**: hysteréza pre zapnutie/vypnutie AC (kúrenie aj chladenie); pri pevnom AC setpointe klíma beží aj stojí najmenej 10 min |
+| `number..._ac_hysterezia` | **len `floor_ac`**: hysteréza pre zapnutie/vypnutie AC (kúrenie aj chladenie); pri pevnom AC setpointe a pri chladení klíma beží aj stojí najmenej 10 min (nízka batéria chladenie vypne hneď) |
 | `number..._teplota_chladenie` | **len `floor_ac`**: cieľ/setpoint chladenia |
 | `number..._bateria_hranica_chladenie` | **len `floor_ac`**: min. % SOC batérie pre chladenie |
 | `number..._vonkajsia_hranica_chladenie` | **len `floor_ac`**: hranica pre Auto-sezónu |

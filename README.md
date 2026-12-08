@@ -593,7 +593,7 @@ settings.
 | `number..._boost_hodiny` | Boost duration |
 | `number..._ac_priorita_rozdiel` / `_ac_priorita_minuty` | **`floor_ac` only**: when the floor kicks in as backup |
 | `number..._ac_setpoint_teplota` | **`floor_ac` only**: the AC's physical setpoint when heating (with ext. thermometer) |
-| `number..._ac_hysterezia` | **`floor_ac` only**: hysteresis for turning the AC on/off (heating and cooling); with a fixed AC setpoint the AC also runs and pauses at least 10 min |
+| `number..._ac_hysterezia` | **`floor_ac` only**: hysteresis for turning the AC on/off (heating and cooling); with a fixed AC setpoint and when cooling the AC runs and pauses at least 10 min (low battery stops cooling at once) |
 | `number..._teplota_chladenie` | **`floor_ac` only**: cooling target/setpoint |
 | `number..._bateria_hranica_chladenie` | **`floor_ac` only**: min. battery SOC % for cooling |
 | `number..._vonkajsia_hranica_chladenie` | **`floor_ac` only**: threshold for the Auto season |

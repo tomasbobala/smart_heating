@@ -2438,3 +2438,158 @@ test("zone card: savings badges (coming home; no overshoot badge any more)", () 
   assert.ok(!/prekmit/.test(t));
   assert.match(t, /Príchod domov/);
 });
+
+// ---------------------------------------------------------------- 0.29.0b6: doplnene ovladacie prvky
+
+function callsHass(overrides) {
+  const hass = buildHass(overrides);
+  const calls = [];
+  hass.callService = (domain, service, data) => { calls.push({ domain, service, data }); return Promise.resolve(); };
+  return { hass, calls };
+}
+
+function settingsCard(overrides = {}, config = {}) {
+  const { CardClass, document, window } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID, ...config });
+  const { hass, calls } = callsHass(overrides);
+  card.hass = hass;
+  document.body.appendChild(card);
+  return { card, calls, window, hass };
+}
+
+test("mode and season chips call select.select_option", () => {
+  const { card, calls } = settingsCard({ hasAc: true, climateAttrs: { zone_type: "floor_ac" } }, { mode_buttons: true });
+  openSettings(card);
+  card.querySelector('.sh-mode-chips [data-mode="Noc"]').click();
+  const seasons = card.querySelectorAll(".sh-season-chips .sh-chip");
+  assert.ok(seasons.length >= 3, "season chips for AC zone");
+  card.querySelector('.sh-season-chips [data-season="Chladenie"]').click();
+  assert.deepStrictEqual(calls.map((c) => [c.domain, c.service, c.data.entity_id, c.data.option]), [
+    ["select", "select_option", `select.smart_heating_${ZONE_ID}_rezim`, "Noc"],
+    ["select", "select_option", `select.smart_heating_${ZONE_ID}_sezona`, "Chladenie"],
+  ]);
+});
+
+test("time inputs write time.set_value with seconds; empty value is ignored", () => {
+  const { card, calls, window } = settingsCard();
+  openSettings(card);
+  const input = card.querySelector('input[data-time-key="den_od_tyzden"]');
+  assert.strictEqual(input.value, "05:00");
+  input.value = "06:30";
+  input.dispatchEvent(new window.Event("change"));
+  input.value = "";
+  input.dispatchEvent(new window.Event("change"));
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual({ ...calls[0].data }, { entity_id: `time.smart_heating_${ZONE_ID}_den_od_tyzden`, time: "06:30:00" });
+});
+
+test("settings switch toggles with click and keyboard (Enter / space)", () => {
+  const { card, calls, window } = settingsCard();
+  openSettings(card);
+  const sw = card.querySelector('.sh-switch[data-switch-key="reaguj_na_krb"]');
+  sw.click();
+  sw.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  sw.dispatchEvent(new window.KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  const krb = calls.filter((c) => c.data.entity_id === `switch.smart_heating_${ZONE_ID}_reaguj_na_krb`);
+  assert.deepStrictEqual(krb.map((c) => c.service), ["turn_on", "turn_on"]);
+});
+
+test("settings boost section: duration stepper and start button", () => {
+  const { card, calls } = settingsCard();
+  openSettings(card);
+  const box = card.querySelector(".sh-boost");
+  box.querySelector('[data-boost-act="inc"]').click();
+  box.querySelector('[data-boost-act="dec"]').click();
+  box.querySelector(".sh-boost-btn").click();
+  assert.deepStrictEqual(calls.map((c) => [c.domain, c.service, c.data.value]), [
+    ["number", "set_value", 2.5], ["number", "set_value", 1.5], ["button", "press", undefined],
+  ]);
+  assert.strictEqual(calls[2].data.entity_id, `button.smart_heating_${ZONE_ID}_boost`);
+});
+
+test("boost picker: minus step and active boost add/stop", () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID });
+  const { hass, calls } = boostHass({});
+  card.hass = hass;
+  document.body.appendChild(card);
+  card.querySelector(".sh-bstb").click();
+  card.querySelector('.sh-bst [data-bt="-"]').click();
+  card.querySelector('.sh-bst [data-bst="go"]').click();
+  assert.strictEqual(calls[0].data.until_next_block, undefined);
+  assert.ok(calls[0].data.minutes > 0);
+  assert.strictEqual(calls[0].data.temperature, 22.5);
+
+  const until = new Date(Date.now() + 45 * 60000).toISOString();
+  const b = boostHass({ boost_active: true, boost_until: until, boost_target: 24 });
+  const card2 = new CardClass();
+  card2.setConfig({ zone_id: ZONE_ID });
+  card2.hass = b.hass;
+  document.body.appendChild(card2);
+  card2.querySelector('.sh-bst [data-bst="add"]').click();
+  card2.querySelector('.sh-bst [data-bst="stop"]').click();
+  assert.deepStrictEqual(b.calls.map((c) => c.service), ["boost", "boost_cancel"]);
+  assert.deepStrictEqual({ ...b.calls[0].data }, { zone_id: ZONE_ID, minutes: 60, add: true, temperature: 24 });
+});
+
+test("overview: emergency and boost tiles count zones", () => {
+  const hass = overviewHass();
+  hass.states[`sensor.smart_heating_aaa11111_stav`].attributes.boost_active = true;
+  hass.states[`sensor.smart_heating_bbb22222_stav`].attributes.emergency_active = true;
+  hass.states[`sensor.smart_heating_ccc33333_stav`].attributes.boost_active = true;
+  const card = renderOverview({ tiles: ["emergency", "boost"] }, hass);
+  const tiles = Array.from(card.querySelectorAll(".sho-tile")).map((t) => t.textContent.replace(/\s+/g, " ").trim());
+  assert.strictEqual(tiles.length, 2);
+  assert.match(tiles[0], /1/);
+  assert.match(tiles[1], /2/);
+  const quiet = renderOverview({ tiles: ["emergency", "boost", "nonsense"] });
+  const q = Array.from(quiet.querySelectorAll(".sho-tile"));
+  assert.strictEqual(q.length, 2, "unknown tile is skipped");
+  assert.ok(!q[0].classList.contains("err") && !q[1].classList.contains("hot"));
+});
+
+test("overview: keyboard activates a tile, outdoor click opens more-info, zones filter", () => {
+  const hass = withIntegrationAttrs(overviewHass(), { manual_presence_entities: ["input_boolean.navsteva"] });
+  const calls = [];
+  hass.callService = (domain, service, data) => { calls.push({ domain, service, data }); return Promise.resolve(); };
+  hass.states["sensor.vonku"] = { state: "7.5", attributes: {} };
+  for (const id of Object.keys(hass.states)) if (id.endsWith("_stav")) hass.states[id].attributes.outdoor_entity = "sensor.vonku";
+  const card = renderOverview({ tiles: ["guests"], zones: ["aaa11111", "bbb22222", "neexistuje"] }, hass);
+  const win = card.ownerDocument.defaultView;
+  const tile = card.querySelector(".sho-tile");
+  tile.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  tile.dispatchEvent(new win.KeyboardEvent("keydown", { key: "x", bubbles: true }));
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(card._zones().join(), "aaa11111,bbb22222");
+  let opened = null;
+  card.addEventListener("hass-more-info", (e) => { opened = e.detail.entityId; });
+  card.querySelector(".sho-out").click();
+  assert.strictEqual(opened, card._outdoorEntity());
+});
+
+test("editor: mode buttons, name and language emit config", () => {
+  const { EditorClass, document, window } = loadCard();
+  const editor = new EditorClass();
+  editor.setConfig({ zone_id: ZONE_ID });
+  editor.hass = { language: "sk", states: { [`climate.smart_heating_${ZONE_ID}`]: { attributes: { friendly_name: "Obyvacka" } } } };
+  document.body.appendChild(editor);
+  const out = [];
+  editor.addEventListener("config-changed", (e) => out.push({ ...e.detail.config }));
+  const modes = editor.querySelector(".sh-ed-modes");
+  modes.checked = true;
+  modes.dispatchEvent(new window.Event("change"));
+  const name = editor.querySelector(".sh-ed-name");
+  name.value = "Spálňa";
+  name.dispatchEvent(new window.Event("input"));
+  const lang = editor.querySelector(".sh-ed-lang");
+  lang.value = "en";
+  lang.dispatchEvent(new window.Event("change"));
+  lang.value = "auto";
+  lang.dispatchEvent(new window.Event("change"));
+  assert.strictEqual(out[0].mode_buttons, true);
+  assert.strictEqual(out[1].name, "Spálňa");
+  assert.strictEqual(out[2].language, "en");
+  assert.ok(!("language" in out[3]) || out[3].language === undefined);
+});

@@ -1507,6 +1507,21 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "is_day": is_day,
         }
 
+    @staticmethod
+    def _min_switch(rt: dict, key: str, prev, want: bool) -> bool:
+        """Ochrana kompresora klimy: teplomer s krokom 0,5 °C (alebo SOC baterky okolo
+        hranice) skace a pri malej hystereze by klima zapinala/vypinala kazdu minutu.
+        Prva decizia plati hned, kazda dalsia zmena az po AC_MIN_SWITCH_MIN minutach."""
+        stamp = f"{key}_switched_at"
+        if prev is None:
+            rt[stamp] = dt_util.now()
+        elif want != prev:
+            since = rt.get(stamp)
+            if since is not None and dt_util.now() - since < timedelta(minutes=AC_MIN_SWITCH_MIN):
+                return prev
+            rt[stamp] = dt_util.now()
+        return want
+
     def _compute_zone_cooling(
         self, zone_id, zone, mode, release_control, current_temp, has_external_temp,
         floor_temp, floor_min, floor_max, battery_soc, climate_entity,
@@ -1533,12 +1548,13 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 COOLING_NUMBER_DEFS["teplota_chladenie"][4],
             )
             battery_ok = battery_soc is not None and threshold is not None and battery_soc >= threshold
-            target = cool_target
-
+            prev = rt.get("cool_running")
             if not battery_ok:
-                cooling_allowed = False
+                # baterka ma prednost - vypne hned, ale opatovne zapnutie caka min. pauzu
+                if prev:
+                    rt["cool_switched_at"] = dt_util.now()
+                cooling_allowed = rt["cool_running"] = False
                 target = None
-                rt["cool_running"] = False
                 if battery_soc is None:
                     reason = self._t("reason_cool_no_battery")
                 else:
@@ -1547,12 +1563,14 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 hysterezia = self._state_float(
                     number_entity_id(zone_id, "ac_hysterezia"), AC_NUMBER_DEFS["ac_hysterezia"][4]
                 )
+                want = True if prev is None else prev
                 if current_temp <= cool_target - hysterezia:
-                    rt["cool_running"] = False
+                    want = False
                 elif current_temp >= cool_target + hysterezia:
-                    rt["cool_running"] = True
+                    want = True
                 # inak (v pasme hysterezie) - necha predchadzajuci stav bezo zmeny
-                cooling_allowed = rt.get("cool_running", True)
+                cooling_allowed = rt["cool_running"] = self._min_switch(rt, "cool", prev, want)
+                target = cool_target
                 if cooling_allowed:
                     reason = self._t(
                         "reason_cool_temp_active", current_temp=current_temp, target=cool_target, battery=battery_soc
@@ -1560,8 +1578,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 else:
                     reason = self._t("reason_cool_temp_satisfied", current_temp=current_temp, target=cool_target)
             else:
-                cooling_allowed = True
-                rt["cool_running"] = True
+                cooling_allowed = rt["cool_running"] = self._min_switch(rt, "cool", prev, True)
+                target = cool_target
                 reason = self._t("reason_cool_battery_ok", battery=battery_soc, threshold=threshold)
 
         device_mode = "cool" if cooling_allowed else "off"
@@ -1979,17 +1997,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 elif current_temp <= target - hysterezia:
                     want = True
                 # inak (v pasme hysterezie) - necha predchadzajuci stav bezo zmeny
-                if prev is None:
-                    rt["ac_switched_at"] = dt_util.now()
-                elif want != prev:
-                    # ochrana kompresora: teplomer s krokom 0,5 °C skace okolo ciela
-                    # a pri malej hystereze by klima zapinala/vypinala kazdu minutu
-                    since = rt.get("ac_switched_at")
-                    if since is not None and dt_util.now() - since < timedelta(minutes=AC_MIN_SWITCH_MIN):
-                        want = prev
-                    else:
-                        rt["ac_switched_at"] = dt_util.now()
-                rt["ac_running"] = want
+                rt["ac_running"] = self._min_switch(rt, "ac", prev, want)
             ac_running = rt.get("ac_running", True)  # bez udajov radsej bezpecnejsie zapnut
             if zdata.get("pv_active") and target is not None and ac_setpoint is not None:
                 # akumulacia moze ist nad pevny setpoint - klima musi mat cielovu teplotu vyssie
