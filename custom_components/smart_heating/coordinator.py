@@ -8,7 +8,7 @@ from datetime import datetime, time as dt_time, timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -88,6 +88,9 @@ from .const import (
     ECO_ARRIVAL_HOLD_MIN,
     ECO_ARRIVAL_MIN_DELTA_KM,
     ECO_FORECAST_INTERVAL_MIN,
+    AC_MIN_SWITCH_MIN,
+    COMING_HOME_DEFAULT_MIN,
+    KRB_PV_RISE,
     ECO_NUMBERS,
     ECO_STORE_VERSION,
     ECO_SWITCHES,
@@ -242,7 +245,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._weekly_store = Store(hass, 1, f"{DOMAIN}.weekly.{entry.entry_id}")
         self._weekly: dict = {"week": None, "faults": {}}
         self._unsub_weekly = None
-        # usporne funkcie: naucene dobehy (prekmit, chladnutie) a zaciatky VT (HDO)
+        # usporne funkcie: naucene dobehy (chladnutie) a zaciatky VT (HDO)
         self._eco_store = Store(hass, ECO_STORE_VERSION, f"{DOMAIN}.eco.{entry.entry_id}")
         self._eco_data: dict = {"coast": {}, "hdo": []}
         self._eco_ctx: dict = {}
@@ -251,6 +254,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._person_anchor: dict[str, float] = {}     # osoba -> vzdialenost pri poslednej zmene (km)
         self._arriving: dict[str, datetime] = {}       # osoba -> do kedy plati "blizi sa domov"
         self._house_away_since: datetime | None = None
+        self._coming_home_until: datetime | None = None  # tlacidlo "Zacat kurit" (ako prichod domov)
 
     @callback
     def async_add_fast_listener(self, update_callback) -> callable:
@@ -298,7 +302,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             self._weekly = {"week": None, "faults": {}}
         try:
             loaded = await self._eco_store.async_load() or {}
-            self._eco_data = {"coast": loaded.get("coast") or {}, "hdo": loaded.get("hdo") or []}
+            self._eco_data = {"coast": eco.strip_overshoot(loaded.get("coast") or {}), "hdo": loaded.get("hdo") or []}
         except Exception:  # noqa: BLE001
             self._eco_data = {"coast": {}, "hdo": []}
         self.data = self._compute()
@@ -368,7 +372,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         )
 
     @callback
-    def _handle_state_change(self, event: Event) -> None:
+    def _handle_state_change(self, _event: Event) -> None:
         # Debounce: rychlo po sebe iduce zmeny (napr. termostat hlasi teplotu kazdych
         # par sekund) zluc do JEDNEHO prepoctu namiesto prepoctu vsetkych zon pri
         # kazdej jednotlivej zmene - zbytocne casty prepocet zatazoval cely system.
@@ -396,15 +400,6 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
     # ------------------------------------------------- konflikty nastaveni (Opravy)
 
-    def _same_device(self, a: str | None, b: str | None) -> bool:
-        if not a or not b:
-            return False
-        if a == b:
-            return True
-        reg = er.async_get(self.hass)
-        ea, eb = reg.async_get(a), reg.async_get(b)
-        return bool(ea and eb and ea.device_id and ea.device_id == eb.device_id)
-
     def _config_issues(self) -> dict[str, tuple[str, dict]]:
         """{issue_id: (translation_key, placeholders)} pre nastavenia, ktore si odporuju."""
         opt = self.entry.options
@@ -415,29 +410,6 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             start, stop = self._pv_param("pv_start_soc"), self._pv_param("pv_stop_soc")
             if start <= stop:
                 issues["pv_soc_no_gap"] = ("pv_soc_no_gap", {"start": f"{start:g}", "stop": f"{stop:g}"})
-        # Akumulacia z FVE v izbe so senzorom krbu nad hranicou krbu: ohrev z FVE
-        # sa vyhodnoti ako horiaci krb (vypne klimu a izby s reakciou na krb).
-        fireplace = opt.get(CONF_FIREPLACE_TEMP_ENTITY)
-        threshold = opt.get(CONF_KRB_THRESHOLD, DEFAULT_FIREPLACE_THRESHOLD)
-        krb_used = any(
-            self._state_bool(switch_entity_id(z, "reaguj_na_krb"), zone.get(CONF_USE_FIREPLACE_GUARD, False))
-            for z, zone in self.zones.items()
-        )
-        if fireplace and threshold is not None and krb_used:
-            for zone_id, zone in self.zones.items():
-                sensors = (zone.get(CONF_EXTERNAL_TEMP_ENTITY), zone.get(CONF_HUMIDITY_ENTITY))
-                if not any(self._same_device(e, fireplace) for e in sensors):
-                    continue
-                if not (
-                    self._state_bool(switch_entity_id(zone_id, "vyuzi_fve_prebytok"), True)
-                    and self._state_bool(switch_entity_id(zone_id, "fve_akumulacia"), True)
-                ):
-                    continue
-                max_t = self._state_float(number_entity_id(zone_id, "fve_max_teplota"), NUMBER_DEFS["fve_max_teplota"][4])
-                if max_t is not None and max_t >= float(threshold):
-                    issues[f"krb_pv_conflict_{zone_id}"] = ("krb_pv_conflict", {
-                        "zone": zone.get(CONF_ZONE_NAME, zone_id), "max": f"{max_t:g}", "threshold": f"{float(threshold):g}",
-                    })
         return issues
 
     @callback
@@ -601,6 +573,37 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._global_rt["krb_active"] = active
         return threshold - hyst if active and hyst > 0 else threshold
 
+    def _krb_after_pv(self, fireplace_temp, threshold, pv_heating: bool):
+        """Teplo z FVE akumulacie nie je horiaci krb. Pocas kurenia z prebytku si
+        zapamata najvyssiu teplotu pri krbe; po skonceni prebytku sa krb rata az
+        ked teplota stupne o KRB_PV_RISE nad tento vrchol (naozaj sa zakurilo).
+        Plati, kym izba nevychladne pod hranicu - hysterezu. Ak krb horel uz pri
+        zaciatku prebytku, nic sa nemeni."""
+        rt = self._global_rt
+        track = rt.get("krb_pv_peak")
+        if fireplace_temp is None or threshold is None:
+            rt["krb_pv_peak"] = None
+            return threshold
+        set_thr = float(self.entry.options.get(CONF_KRB_THRESHOLD, DEFAULT_FIREPLACE_THRESHOLD) or threshold)
+        try:
+            hyst = float(self.entry.options.get(CONF_KRB_HYSTEREZIA, DEFAULT_KRB_HYSTEREZIA) or 0)
+        except (TypeError, ValueError):
+            hyst = DEFAULT_KRB_HYSTEREZIA
+        if pv_heating:
+            if track is None:
+                track = "fire" if fireplace_temp >= set_thr else fireplace_temp
+            elif track != "fire":
+                track = max(track, fireplace_temp)
+            rt["krb_pv_peak"] = track
+            return threshold
+        if track is None or track == "fire":
+            rt["krb_pv_peak"] = None
+            return threshold
+        if fireplace_temp < set_thr - hyst or fireplace_temp >= track + KRB_PV_RISE:
+            rt["krb_pv_peak"] = None          # izba vychladla / naozaj sa zakurilo
+            return threshold
+        return max(threshold, track + KRB_PV_RISE)
+
     async def async_resume_zone(self, zone_id: str) -> None:
         """Automatika hned znova riadi zonu: ukonci rucne prevzatie aj docasne vypnutie."""
         self._clear_manual(zone_id)
@@ -687,6 +690,20 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 time=dt_util.as_local(until).strftime("%H:%M"))))
         await self.async_recompute_and_apply()
 
+    def _coming_home_active(self) -> bool:
+        return self._coming_home_until is not None and dt_util.now() < self._coming_home_until
+
+    async def async_coming_home(self, minutes=None) -> None:
+        """Tlacidlo "Zacat kurit": zony v Auto sa spravaju, akoby niekto prichadzal
+        domov (komfort), kym niekto nepride alebo neuplynie cas."""
+        minutes = float(minutes) if minutes else COMING_HOME_DEFAULT_MIN
+        self._coming_home_until = dt_util.now() + timedelta(minutes=minutes)
+        await self.async_recompute_and_apply()
+
+    async def async_coming_home_cancel(self) -> None:
+        self._coming_home_until = None
+        await self.async_recompute_and_apply()
+
     async def async_cancel_boost(self, zone_id: str) -> None:
         """Ukonci boost - zona sa hned vrati k rozvrhu."""
         if zone_id not in self.zones:
@@ -747,6 +764,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 self.hass.states.is_state(p, "on") for p in manual)
             if home:
                 self._house_away_since = None
+                self._coming_home_until = None      # uz je niekto doma - tlacidlo splnilo ucel
             elif self._house_away_since is None:
                 self._house_away_since = now
             since = self._house_away_since
@@ -787,10 +805,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         return {p for p, until in self._arriving.items() if until > now}
 
     def _eco_adjust(self, zone_id: str, zdata: dict, tariff_ok: bool) -> None:
-        """Upravy ciela v Auto rezime pri kureni: pocitova teplota (-), slnecny den (-),
-        predhrev pred VT (+) a kompenzacia prekmitu (nizsi setpoint zariadenia)."""
+        """Upravy ciela v Auto rezime pri kureni: slnecny den (-) a predhrev pred VT (+).
+        Termostat vzdy dostane ciel zony bez ineho posunu."""
         info = zdata.setdefault("eco", {"povolene": True})
-        zdata["setpoint_offset"] = 0.0
         ctx = self._eco_ctx or {}
         now = dt_util.as_local(dt_util.now())
         if ctx.get("hdo_next"):
@@ -802,10 +819,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 "oblacnost": None if fc.get("clouds") is None else round(fc["clouds"]),
                 "min_teplota": fc.get("min_temp"),
             }
-        records = self._coast_records(zone_id)
-        learned = eco.overshoot_offset(records, self._eco_num("eco_prekmit_max"))
-        info["prekmit"] = learned
-        info["dobehy"] = len(records)
+        info["dobehy"] = len(self._coast_records(zone_id))
         if not info.get("povolene") or zdata.get("season") != SEASON_KURENIE:
             return
         target = zdata.get("target_temperature")
@@ -815,21 +829,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         )
         if not active:
             return
-        if self._eco_on("eco_prekmit") and learned and not zdata.get("floor_guard"):
-            zdata["setpoint_offset"] = learned
-            info["prekmit_korekcia"] = learned
         if zdata.get("mode") != MODE_AUTO or zdata.get("effective_mode") not in (MODE_DEN, MODE_NOC):
             return
         new = float(target)
         parts = []
-        if self._eco_on("eco_pocitova"):
-            felt, cur = zdata.get("felt_temperature"), zdata.get("current_temperature")
-            if felt is not None and cur is not None and felt > cur:
-                corr = round(min(self._eco_num("eco_pocitova_max"), felt - cur), 1)
-                if corr >= 0.1:
-                    new -= corr
-                    info["pocitova"] = -corr
-                    parts.append(self._t("eco_part_felt", v=f"{corr:g}"))
         if (
             self._eco_on("eco_slnko") and now.hour < self._eco_num("eco_slnko_do")
             and eco.sunny_day(fc, self._eco_num("eco_slnko_oblacnost"))
@@ -855,15 +858,8 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             zdata["target_temperature"] = new
             zdata["reason"] = f"{zdata.get('reason', '')}{self._t('eco_suffix', parts=', '.join(parts))}"
 
-    def _device_setpoint(self, zdata: dict, target):
-        """Setpoint pre zariadenie: ciel zony mínus naucený prekmit (kompenzacia)."""
-        off = zdata.get("setpoint_offset") or 0
-        if target is None or not off:
-            return target
-        return round(float(target) - off, 1)
-
     def _coast_track(self, zone_id: str, zdata: dict) -> None:
-        """Dobeh po vypnuti kurenia: vrchol nad setpointom (prekmit) a rychlost chladnutia."""
+        """Dobeh po vypnuti kurenia: rychlost chladnutia po vrchole (pre optimalne vypnutie)."""
         rt = self._rt(zone_id)
         now = dt_util.now()
         act = zdata.get("actual_action")
@@ -876,7 +872,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             return
         cur = float(cur)
         if run is None:
-            sp = self._device_setpoint(zdata, zdata.get("target_temperature"))
+            sp = zdata.get("target_temperature")
             if (
                 prev == "heating" and act != "heating" and zdata.get("heating_allowed") and sp is not None
                 and not zdata.get("pv_active") and not zdata.get("floor_guard")
@@ -981,6 +977,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             # pauza: ziadna zona nekuri z prebytku, ciele sa vratia na bezne
             pv_surplus = False
             pv_allowed = {}
+        krb_threshold = self._krb_after_pv(fireplace_temp, krb_threshold, bool(pv_surplus and any(pv_allowed.values())))
 
         self._eco_ctx = self._eco_context(tariff_ok)
         zones_data = {
@@ -1219,6 +1216,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             persons = [p for p in zone.get(CONF_PRESENCE_ENTITIES, []) if not p.startswith("input_")]
             if not persons or set(persons) & ctx["arriving"]:
                 presence = arriving = True
+        coming_home = self._coming_home_active() and not presence
+        if coming_home:
+            presence = arriving = True
         eco_info["prichod"] = arriving
         house_away = bool(zone_eco and self._eco_on("eco_nepritomnost") and ctx.get("house_away") and not presence)
         eco_info["nepritomnost"] = house_away
@@ -1301,7 +1301,9 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             cold_outdoor_target=cold_target,
         )
         if mode == MODE_AUTO and not boost_active and not holiday_active:
-            if arriving:
+            if coming_home:
+                reason = self._t("reason_coming_home", time=dt_util.as_local(self._coming_home_until).strftime("%H:%M"))
+            elif arriving:
                 reason = self._t("reason_eco_arrival")
             elif dobeh_until is not None and (presence or preheat_active):
                 reason = self._t("reason_eco_dobeh", time=noc_od.strftime("%H:%M"))
@@ -1391,7 +1393,6 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         # hranicou zonu nevypne) - energia z FVE je zadarmo. Klima aj podlaha kuria
         # normalne. Zony, ktore z prebytku nekuria, krb dalej vypina.
         pv_active = False
-        pv_krb_floor = False          # stary rezim "klima stop, akumuluje podlaha" - uz sa nepouziva
         pv_krb_ignored = False
         pv_acc = None
         use_fve = self._state_bool(switch_entity_id(zone_id, "vyuzi_fve_prebytok"), True)
@@ -1486,7 +1487,6 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "heating_allowed": heating_allowed,
             "floor_override": floor_override,
             "floor_sensor_lost": floor_sensor_lost,
-            "pv_krb_floor": pv_krb_floor,
             "pv_krb_ignored": pv_krb_ignored,
             "pv_acc_target": pv_acc["target"] if pv_acc and pv_acc["enabled"] else None,
             "pv_acc_since": rt["pv_acc"]["since"].isoformat() if pv_acc and pv_acc["enabled"] and rt.get("pv_acc") else None,
@@ -1866,7 +1866,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 guard = bool(zdata.get("floor_guard")) and zdata["heating_allowed"]
                 # Min. teplota podlahy: termostat dostane max. podlahy ako setpoint, aby
                 # kuril aj ked je vzduch teply; hranice drzi nasa hystereza.
-                setpoint = zdata.get("floor_max") if guard else self._device_setpoint(zdata, zdata["target_temperature"])
+                setpoint = zdata.get("floor_max") if guard else zdata["target_temperature"]
                 await self._apply_device(zdata["climate_entity"], zdata["device_mode"], setpoint)
                 zdata["heat_source"] = (
                     self._t("source_floor_min") if guard
@@ -1944,7 +1944,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         ac_entity = zdata["ac_entity"]
         floor_entity = zdata["climate_entity"]
         heating_allowed = zdata["heating_allowed"]
-        target = self._device_setpoint(zdata, zdata["target_temperature"])
+        target = zdata["target_temperature"]
         current_temp = zdata["current_temperature"]
         rt = self._rt(zone_id)
 
@@ -1964,12 +1964,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         )
         use_fixed_setpoint = zdata["has_external_temp"] or force_fixed_setpoint
 
-        krb_floor = bool(zdata.get("pv_krb_floor"))
-        if krb_floor:
-            # FVE akumulacia a pri krbe je uz teplo: klima stop, akumuluje podlaha
-            rt["ac_running"] = False
-            await self._apply_device(ac_entity, "off", None)
-        elif use_fixed_setpoint:
+        if use_fixed_setpoint:
             ac_setpoint = self._state_float(
                 number_entity_id(zone_id, "ac_setpoint_teplota"), AC_NUMBER_DEFS["ac_setpoint_teplota"][4]
             )
@@ -1977,11 +1972,24 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                 number_entity_id(zone_id, "ac_hysterezia"), AC_NUMBER_DEFS["ac_hysterezia"][4]
             )
             if current_temp is not None and target is not None:
+                prev = rt.get("ac_running")
+                want = True if prev is None else prev
                 if current_temp >= target + hysterezia:
-                    rt["ac_running"] = False
+                    want = False
                 elif current_temp <= target - hysterezia:
-                    rt["ac_running"] = True
+                    want = True
                 # inak (v pasme hysterezie) - necha predchadzajuci stav bezo zmeny
+                if prev is None:
+                    rt["ac_switched_at"] = dt_util.now()
+                elif want != prev:
+                    # ochrana kompresora: teplomer s krokom 0,5 °C skace okolo ciela
+                    # a pri malej hystereze by klima zapinala/vypinala kazdu minutu
+                    since = rt.get("ac_switched_at")
+                    if since is not None and dt_util.now() - since < timedelta(minutes=AC_MIN_SWITCH_MIN):
+                        want = prev
+                    else:
+                        rt["ac_switched_at"] = dt_util.now()
+                rt["ac_running"] = want
             ac_running = rt.get("ac_running", True)  # bez udajov radsej bezpecnejsie zapnut
             if zdata.get("pv_active") and target is not None and ac_setpoint is not None:
                 # akumulacia moze ist nad pevny setpoint - klima musi mat cielovu teplotu vyssie
@@ -1996,7 +2004,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
         deficit = current_temp is not None and target is not None and (target - current_temp) >= diff_limit
         # pri FVE akumulacii ide najprv klima (ciel rastie postupne) - podlaha ako "zaloha
-        # za klimu" by sa zapinala zbytocne; podlahu zapne az krb (krb_floor)
+        # za klimu" by sa zapinala zbytocne
         if zdata.get("pv_active"):
             deficit = False
         floor_engaged = False
@@ -2026,15 +2034,14 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
         guard = bool(zdata.get("floor_guard"))
         floor_on = (
-            (floor_engaged or guard or krb_floor)
+            (floor_engaged or guard)
             and not zdata.get("floor_sensor_lost") and not zdata.get("floor_override")
         )
-        floor_setpoint = zdata.get("floor_max") if (guard or krb_floor) else target
+        floor_setpoint = zdata.get("floor_max") if guard else target
         await self._apply_device(floor_entity, "heat" if floor_on else "off", floor_setpoint if floor_on else None)
         self._maybe_notify_ac_backup(zone_id, zdata["name"], floor_engaged)
         zdata["heat_source"] = (
-            self._t("source_floor_pv") if krb_floor and floor_on
-            else self._t("source_ac_floor") if floor_on and rt.get("ac_running", True)
+            self._t("source_ac_floor") if floor_on and rt.get("ac_running", True)
             else self._t("source_floor_min") if guard
             else (self._t("source_ac") if rt.get("ac_running", True) else self._t("source_none_waiting"))
         )
@@ -2588,7 +2595,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         hyst = self._state_float(
             number_entity_id(zone_id, "radiator_hysterezia"), RADIATOR_NUMBER_DEFS["radiator_hysterezia"][4]
         ) or 0.0
-        cur, tgt = zdata["current_temperature"], self._device_setpoint(zdata, zdata["target_temperature"])
+        cur, tgt = zdata["current_temperature"], zdata["target_temperature"]
         if cur is None or tgt is None:
             rt["rad_on"] = False  # bez teploty vzduchu rele naslepo nezapiname
         elif cur >= tgt:

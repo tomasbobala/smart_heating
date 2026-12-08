@@ -400,16 +400,21 @@ function statsHass(rowsFn) {
   return { hass, calls };
 }
 
-test("chart legend: min / avg / max over 24 h from 5-minute statistics", async () => {
+test("chart: actual and target temperature over 24 h from 5-minute statistics", async () => {
   const { CardClass, document } = loadCard();
   const card = new CardClass();
   card.setConfig({ zone_id: ZONE_ID });
   const now = Date.now();
   const sid = `sensor.smart_heating_${ZONE_ID}_teplota`;
+  const tid = `sensor.smart_heating_${ZONE_ID}_ciel`;
   const { hass, calls } = statsHass(() => ({
     [sid]: [
-      { start: now - 2 * 3600e3, mean: 21, min: 20.5, max: 21.5 },
-      { start: new Date(now - 1 * 3600e3).toISOString(), mean: 23, min: 22.5, max: 23.5 },
+      { start: now - 2 * 3600e3, mean: 21 },
+      { start: new Date(now - 1 * 3600e3).toISOString(), mean: 23 },
+    ],
+    [tid]: [
+      { start: now - 2 * 3600e3, mean: 18 },
+      { start: now - 1 * 3600e3, mean: 22 },
     ],
   }));
   card.hass = hass;
@@ -417,12 +422,16 @@ test("chart legend: min / avg / max over 24 h from 5-minute statistics", async (
   await new Promise((r) => setTimeout(r, 20));
 
   assert.strictEqual(calls[0].type, "recorder/statistics_during_period");
-  assert.deepStrictEqual(Array.from(calls[0].statistic_ids), [sid]);
+  assert.deepStrictEqual(Array.from(calls[0].statistic_ids), [sid, tid]);
+  assert.deepStrictEqual(Array.from(calls[0].types), ["mean"]);
   assert.strictEqual(calls[0].period, "5minute");
   const span = Date.parse(calls[0].end_time) - Date.parse(calls[0].start_time);
   assert.ok(Math.abs(span - 24 * 3600e3) < 5000);
-  assert.strictEqual(card.querySelector(".sh-lg-v").textContent, "min 20,5° · Ø 22,0° · max 23,5°");
-  assert.ok(card.querySelector(".sh-spark path"), "sparkline path rendered");
+  assert.match(card.querySelector(".sh-lg-v").textContent, /skutočná\s*požadovaná/);
+  assert.ok(!/min|Ø|max/.test(card.querySelector(".sh-lg-v").textContent));
+  assert.ok(card.querySelector(".sh-spark .sh-spark-a"), "actual line rendered");
+  const tline = card.querySelector(".sh-spark .sh-spark-t").getAttribute("d");
+  assert.match(tline, /^M[\d.]+ [\d.]+ H[\d.]+ V[\d.]+ H[\d.]+ V[\d.]+$/, "target drawn as steps: 18 -> 22 -> now 23");
   assert.ok(!card.querySelector(".sh-mid").classList.contains("no-chart"));
 });
 
@@ -439,7 +448,7 @@ test("chart hidden when the integration has no temperature sensor (old version)"
   assert.strictEqual(called, false);
 });
 
-test("chart legend is empty while there is no data yet", async () => {
+test("chart without history: only the current target as a line", async () => {
   const { CardClass, document } = loadCard();
   const card = new CardClass();
   card.setConfig({ zone_id: ZONE_ID });
@@ -447,7 +456,8 @@ test("chart legend is empty while there is no data yet", async () => {
   card.hass = hass;
   document.body.appendChild(card);
   await new Promise((r) => setTimeout(r, 20));
-  assert.strictEqual(card.querySelector(".sh-lg-v").textContent, "");
+  const tline = card.querySelector(".sh-spark .sh-spark-t").getAttribute("d");
+  assert.match(tline, /^M0 [\d.]+ L260 [\d.]+$/);
 });
 
 test("stats are not re-fetched on every state update", async () => {
@@ -637,6 +647,46 @@ test("overview: default tiles and heating count (off zones not counted)", () => 
   assert.match(tiles[0].cls, /hot/);
   assert.match(tiles[1].cls, /\bon\b/);
   assert.match(tiles[2].cls, /warn/);
+});
+
+test("overview: fireplace tile shows the fireplace temperature and opens its history", () => {
+  const hass = overviewHass();
+  hass.states["sensor.smart_heating_aaa11111_stav"].attributes.fireplace_entity = "sensor.krb_t";
+  hass.states["sensor.krb_t"] = { state: "24.46", attributes: {} };
+  const card = renderOverview({}, hass);
+  const tile = Array.from(card.querySelectorAll(".sho-tile")).find((t) => /Krb/.test(t.textContent));
+  assert.strictEqual(tile.querySelector(".s").textContent, "24,5 °C · Bez vplyvu");
+  assert.strictEqual(tile.dataset.entity, "sensor.krb_t");
+});
+
+test("overview: Start heating button calls coming_home, then shows Cancel", () => {
+  const hass = overviewHass();
+  hass.states["sensor.smart_heating_aaa11111_stav"].attributes.presence_entities = ["person.b"];
+  const calls = [];
+  hass.callService = (d, s, data) => calls.push([d, s, data]);
+  let card = renderOverview({}, hass);
+  const btn = card.querySelector(".sho-comebtn");
+  assert.match(btn.textContent, /Začať kúriť/);
+  assert.ok(!btn.disabled);
+  btn.click();
+  assert.deepStrictEqual(calls.map((c) => c[1]), ["coming_home"]);
+
+  const until = new Date(Date.now() + 2 * 3600e3);
+  hass.states["sensor.smart_heating_aaa11111_stav"].attributes.prichod_tlacidlo_do = until.toISOString();
+  card = renderOverview({}, hass);
+  const on = card.querySelector(".sho-comebtn");
+  assert.match(on.textContent, /Príchod do \d+:\d\d · Zrušiť/);
+  on.click();
+  assert.strictEqual(calls[calls.length - 1][1], "coming_home_cancel");
+});
+
+test("overview: Start heating is disabled while someone is home", () => {
+  const hass = overviewHass();
+  hass.states["sensor.smart_heating_aaa11111_stav"].attributes.presence_entities = ["person.a", "person.b"];
+  const card = renderOverview({}, hass);
+  const btn = card.querySelector(".sho-comebtn");
+  assert.ok(btn.disabled);
+  assert.match(btn.textContent, /Niekto je doma/);
 });
 
 test("overview: custom entity tiles and multi-entity presence tile", () => {
@@ -2199,7 +2249,7 @@ test("device line carries the full text as a tooltip", () => {
 
 // ------------------------------------------------------------------ tooltip grafu 24 h
 
-test("chart tooltip: hover shows time, temperature, min-max and current target", async () => {
+test("chart tooltip: time, actual temperature and the target at that time", async () => {
   const { CardClass, document, window } = loadCard();
   const card = new CardClass();
   card.setConfig({ zone_id: ZONE_ID });
@@ -2208,8 +2258,12 @@ test("chart tooltip: hover shows time, temperature, min-max and current target",
   const sid = `sensor.smart_heating_${ZONE_ID}_teplota`;
   const { hass } = statsHass(() => ({
     [sid]: [
-      { start: now - 20 * 3600e3, mean: 20, min: 19.8, max: 20.2 },
-      { start: t1, mean: 21.4, min: 21.1, max: 21.8 },
+      { start: now - 20 * 3600e3, mean: 20 },
+      { start: t1, mean: 21.4 },
+    ],
+    [`sensor.smart_heating_${ZONE_ID}_ciel`]: [
+      { start: now - 20 * 3600e3, mean: 18 },
+      { start: t1 - 600e3, mean: 21 },
     ],
   }));
   card.hass = hass;
@@ -2228,13 +2282,13 @@ test("chart tooltip: hover shows time, temperature, min-max and current target",
   const d = new Date(t1);
   const hhmm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
   assert.match(tip.textContent, new RegExp(`${hhmm}\\s*21,4°`));
-  assert.match(tip.textContent, /21,1–21,8°/);
-  assert.match(tip.textContent, /cieľ teraz 23,0°/);
+  assert.match(tip.textContent, /požadovaná 21,0°/);
   assert.ok(!card.querySelector(".sh-cur").hidden);
 
   // pravy okraj = aktualna teplota
   w.dispatchEvent(new window.MouseEvent("pointermove", { clientX: 240, bubbles: true }));
   assert.match(tip.textContent, /teraz\s*22,5°/);
+  assert.match(tip.textContent, /požadovaná 23,0°/);
 
   w.dispatchEvent(new window.MouseEvent("pointerleave", { bubbles: true }));
   // MouseEvent nema pointerType "mouse" -> tooltip ostava (ako pri dotyku); pointercancel ho skryje
@@ -2359,7 +2413,7 @@ test("zone settings: savings switch and learned values", () => {
   const { CardClass, document } = loadCard();
   const card = new CardClass();
   card.setConfig({ zone_id: ZONE_ID });
-  const hass = buildHass({ stavAttrs: { uspory: { povolene: true, prekmit: 0.4, dobehy: 7, chladnutie_c_h: 0.35, dobeh_min: 45,
+  const hass = buildHass({ stavAttrs: { uspory: { povolene: true, dobehy: 7, chladnutie_c_h: 0.35, dobeh_min: 45,
     hdo_dalsi_vt: new Date(2026, 11, 7, 8, 0).toISOString() } } });
   hass.states[`switch.smart_heating_${ZONE_ID}_usporne_funkcie`] = { state: "on" };
   card.hass = hass;
@@ -2368,19 +2422,19 @@ test("zone settings: savings switch and learned values", () => {
   const row = card.querySelector('.sh-toggles [data-switch-key="usporne_funkcie"]');
   assert.ok(row && row.classList.contains("on"));
   const info = card.querySelector(".sh-eco-i").textContent;
-  assert.match(info, /prekmit 0,4° \(7 dobehov\)/);
+  assert.ok(!/prekmit/.test(info));
   assert.match(info, /chladne 0,35°\/h/);
   assert.match(info, /vypnutie 45 min pred nocou/);
   assert.match(info, /ďalšia VT 8:00/);
 });
 
-test("zone card: savings badges (overshoot setpoint, coming home)", () => {
+test("zone card: savings badges (coming home; no overshoot badge any more)", () => {
   const { CardClass, document } = loadCard();
   const card = new CardClass();
   card.setConfig({ zone_id: ZONE_ID });
   card.hass = buildHass({ stavAttrs: { uspory: { prekmit_korekcia: 0.5, prichod: true } } });
   document.body.appendChild(card);
   const t = card.querySelector(".sh-badges").textContent;
-  assert.match(t, /Setpoint −0,5° \(prekmit\)/);
+  assert.ok(!/prekmit/.test(t));
   assert.match(t, /Príchod domov/);
 });

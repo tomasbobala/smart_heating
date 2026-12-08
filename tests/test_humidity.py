@@ -1,6 +1,6 @@
 """0.22.0: vlhkost (len sledovanie) - pocitova teplota, rosny bod, vetranie, upozornenia."""
 from datetime import timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType

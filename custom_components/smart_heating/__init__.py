@@ -293,3 +293,16 @@ def _async_register_services(hass: HomeAssistant) -> None:
             await c.async_send_weekly_report()
 
     hass.services.async_register(DOMAIN, "send_weekly_report", _weekly, schema=vol.Schema({}))
+
+    async def _coming_home(call) -> None:
+        for c in _coordinators():
+            await c.async_coming_home(call.data.get("minutes"))
+
+    async def _coming_home_cancel(call) -> None:
+        for c in _coordinators():
+            await c.async_coming_home_cancel()
+
+    hass.services.async_register(DOMAIN, "coming_home", _coming_home, schema=vol.Schema({
+        vol.Optional("minutes"): vol.All(vol.Coerce(float), vol.Range(min=15, max=720)),
+    }))
+    hass.services.async_register(DOMAIN, "coming_home_cancel", _coming_home_cancel, schema=vol.Schema({}))

@@ -44,6 +44,7 @@ má vlastné pravidlá, ale zdieľa spoločné globálne nastavenia.
 ## Obsah
 
 - [Kúriť teraz (boost)](#kúriť-teraz-boost)
+- [Začať kúriť (príchod domov)](#začať-kúriť-príchod-domov)
 - [Úsporné funkcie](#úsporné-funkcie)
 - [Funkcie](#funkcie)
 - [Architektúra](#architektúra)
@@ -98,6 +99,26 @@ data:
   until_next_block: true
 ```
 
+## Začať kúriť (príchod domov)
+
+Tlačidlo **Začať kúriť** v hornom paneli (prehľadová karta) sa správa, akoby
+niekto prichádzal domov: všetky izby v režime **Auto** prejdú na komfort
+(Deň/Noc podľa času), aj keď nikto nie je doma. Platí, kým niekto naozaj
+nepríde (osoba `home` alebo zapnutá Návšteva), najviac 2 h. Počas toho tlačidlo
+ukazuje „Príchod do HH:MM · Zrušiť“. Keď je niekto doma, tlačidlo je
+neaktívne (izby už kúria podľa prítomnosti). Nezávisí od úsporných funkcií.
+Tarifu, ochranu podlahy a krb rešpektuje; na kúrenie hneď a cez tarifu slúži
+Boost.
+
+Pre automatizácie a mobil: `smart_heating.coming_home` (`minutes` 15–720,
+predvolene 120) a `smart_heating.coming_home_cancel`.
+
+```yaml
+action: smart_heating.coming_home
+data:
+  minutes: 90
+```
+
 ## Úsporné funkcie
 
 Zapínajú sa v Globálnych nastaveniach (alebo v prehľadovej karte, skupina
@@ -109,14 +130,12 @@ je v atribúte `uspory` senzora `sensor.smart_heating_<id>_stav`.
 | Funkcia | Čo robí | Nastavenia |
 |---|---|---|
 | Optimálne vypnutie pred nocou | Denný komfort skončí skôr, izba do začiatku noci vychladne najviac o dovolený pokles. Rýchlosť chladnutia sa učí z dobehov. | `eco_dobeh`, `eco_dobeh_max`, `eco_dobeh_pokles` |
-| Kompenzácia prekmitu | Naučí sa, o koľko teplota po vypnutí prestrelí setpoint, a termostatu posiela o toľko nižší setpoint. | `eco_prekmit`, `eco_prekmit_max` |
 | Predhrev pred VT (HDO) | Z prechodov tarifnej entity sa naučí začiatky VT; pred nimi zvýši cieľ a podlaha nahreje zásobu v NT. | `eco_hdo`, `eco_hdo_minuty`, `eco_hdo_plus` |
 | Slnečný deň | Pri slnečnej hodinovej predpovedi ráno kúri menej, teplo dodá FVE. | `eco_weather_entity`, `eco_slnko`, `eco_slnko_znizenie`, `eco_slnko_do`, `eco_slnko_oblacnost` |
 | Mráz z predpovede | Dynamické predkúrenie počíta s najnižšou teplotou na najbližších 12 h. | `eco_mraz` (predvolene zapnuté, potrebuje entitu počasia) |
 | Nikto doma | Keď sú všetky osoby zón preč dlhšie, neplatí predkúrenie ani komfort pri mraze. | `eco_nepritomnost`, `eco_nepritomnost_minuty` |
 | Príchod domov | Osoba s GPS sa blíži domov a je bližšie ako nastavená vzdialenosť → jej izby kúria na komfort. | `eco_prichod`, `eco_prichod_km` |
 | Mierny útlm v mraze | Vonku pod hranicou drží prázdna izba Min + X namiesto plného komfortu. | `eco_mraz_mierny`, `eco_mraz_plus` |
-| Pocitová teplota | Pri vyššej vlhkosti (pocitovo teplejšie) zníži cieľ. | `eco_pocitova`, `eco_pocitova_max` |
 
 ## Funkcie
 
@@ -375,9 +394,15 @@ po `pv_acc_minutes`, predvolene 15 min), sa cieľ zvýši o `pv_acc_step`
 (predvolene 1 °C) – až po **max. teplotu z prebytku** zóny
 (`number.*_fve_max_teplota`, predvolene 24 °C). Po skončení prebytku sa cieľ
 vráti na normál. Vypína sa prepínačom `switch.*_fve_akumulacia`; všetko sa
-nastavuje aj na kartách. V zóne s klímou kúri najprv klíma; keď pri krbe
-dosiahne teplota hranicu krbu, klíma sa vypne a ďalej akumuluje podlaha až po
-max. teplotu podlahy.
+nastavuje aj na kartách. V zóne s klímou kúri najprv klíma, podlaha ako záloha.
+
+Počas kúrenia z prebytku sa krb neberie do úvahy. Teplo z FVE sa ani **po
+skončení prebytku** nepovažuje za horiaci krb: integrácia si zapamätá najvyššiu
+teplotu pri krbe počas prebytku a krb začne vypínať zóny až keď teplota stúpne
+aspoň o 1 °C nad tento vrchol (naozaj sa zakúrilo), alebo znova platí bežne,
+keď izba vychladne pod hranicu krbu mínus hysterézu. Ak krb horel už pri
+začiatku prebytku, správa sa ako doteraz. Max. teplotu z FVE preto netreba
+dávať pod hranicu krbu.
 
 ### Vlhkosť (len sledovanie)
 
@@ -565,7 +590,7 @@ nastavení (Options Flow).
 | `number..._boost_hodiny` | trvanie Boostu |
 | `number..._ac_priorita_rozdiel` / `_ac_priorita_minuty` | **len `floor_ac`**: kedy nastúpi podlaha ako záloha |
 | `number..._ac_setpoint_teplota` | **len `floor_ac`**: fyzický setpoint AC pri kúrení (s ext. teplomerom) |
-| `number..._ac_hysterezia` | **len `floor_ac`**: hysteréza pre zapnutie/vypnutie AC (kúrenie aj chladenie) |
+| `number..._ac_hysterezia` | **len `floor_ac`**: hysteréza pre zapnutie/vypnutie AC (kúrenie aj chladenie); pri pevnom AC setpointe klíma beží aj stojí najmenej 10 min |
 | `number..._teplota_chladenie` | **len `floor_ac`**: cieľ/setpoint chladenia |
 | `number..._bateria_hranica_chladenie` | **len `floor_ac`**: min. % SOC batérie pre chladenie |
 | `number..._vonkajsia_hranica_chladenie` | **len `floor_ac`**: hranica pre Auto-sezónu |
@@ -577,6 +602,7 @@ nastavení (Options Flow).
 | `button..._boost` | okamžité spustenie Boostu |
 | `binary_sensor.smart_heating_<id>_v_chode` | zapnutý, keď zóna reálne kúri alebo chladí (atribút `action`: heating / cooling / idle / off) — lacná história pre prehľadovú kartu, použiteľný aj v `history_stats` |
 | `sensor..._stav` | diagnostický dôvod aktuálneho rozhodnutia + atribúty (`heating_allowed`, `season`, `release_control`, `zdroj_kurenia`, `tariff_blocked`, `floor_override`, `krb_override`, `emergency_active`, `pv_active`, `boost_active`, `outdoor_temperature`, `cold_outdoor_active`, a pre prehľadovú kartu `outdoor_entity`, `presence_entities`, `manual_presence_entities`) |
+| `sensor..._ciel` | požadovaná teplota zóny (`state_class: measurement`, štatistiky pre graf 24 h na karte) |
 
 ---
 
@@ -593,11 +619,13 @@ Jedna karta = jedna zóna:
   (oranžový, pulzuje) / Nekúri / Chladí / Vypnuté. Stav vychádza z toho, čo
   reálne beží (ak zariadenie hlási vlastný `hvac_action`, použije sa ten), nie
   len z toho, že je kúrenie povolené
-- **Veľká aktuálna teplota** a vedľa nej **graf za 24 h** s cieľom ako
-  prerušovanou čiarou, pod ním min · Ø · max za 24 h. Údaje sú z
-  5-minútových štatistík, ktoré si Home Assistant sám počíta pre teplotný
-  senzor zóny (`sensor.smart_heating_<id>_teplota`), takže načítanie je lacné.
-  Tento senzor nevylučuj z recordera; graf sa doplní počas prvého dňa.
+- **Veľká aktuálna teplota** a vedľa nej **graf za 24 h**: skutočná teplota
+  (plná čiara) a požadovaná teplota, ktorá v tom čase platila (prerušované
+  schody). Tooltip ukáže čas, skutočnú a požadovanú teplotu. Údaje sú z
+  5-minútových štatistík, ktoré si Home Assistant sám počíta pre senzory zóny
+  `sensor.smart_heating_<id>_teplota` a `sensor.smart_heating_<id>_ciel`,
+  takže načítanie je lacné. Tieto senzory nevylučuj z recordera; graf sa
+  doplní počas prvého dňa.
   Kliknutím na teplotu sa otvorí jej história
 - **Štítok odchýlky** — `v cieli` (±0,5 °C), `+1,0° nad`, `−1,6° pod` — a
   teplota podlahy
@@ -629,13 +657,15 @@ vonkajší senzor a entity prítomnosti si vezme z integrácie:
 - **Vonkajšia teplota** so zmenou za posledné 3 h a dnešným rozsahom
 - **Dlaždice podmienok** — vstavané: `heating` (kúri N z M izieb), `presence`
   (kto je doma, z entít prítomnosti zón), `guests` (návšteva), `pv`
-  (využíva sa FVE prebytok), `tariff` (tarifa blokuje kúrenie), `krb` (krb
-  vypína zóny), `emergency`, `boost`; plus ľubovoľné vlastné entity. Núdzová
+  (využíva sa FVE prebytok), `tariff` (tarifa blokuje kúrenie), `krb` (teplota
+  pri krbe a či vypína zóny; klik otvorí históriu senzora), `emergency`, `boost`; plus ľubovoľné vlastné entity. Núdzová
   ochrana a Boost sa objavia samé, keď sú aktívne. Klik na Návštevu alebo na
   dlaždicu `input_boolean` / `switch` / `light` / `fan` ju prepne, ostatné
   otvoria detail entity (pre dlaždicu: `tap_action: more-info | toggle | none`)
 - **Súhrn** — koľko izieb je v cieli / nad cieľom / pod cieľom a ako dlho dnes
   kúrilo (čas, keď kúrila aspoň jedna zóna)
+- **Začať kúriť** — izby kúria, akoby niekto prichádzal domov (pozri
+  [Začať kúriť](#začať-kúriť-príchod-domov))
 
 ```yaml
 type: custom:smart-heating-overview
@@ -696,6 +726,11 @@ nastaveniach senzor SOC batérie a nastav zóne Sezónu na `Auto` alebo `Chladen
 
 Priraď zóne **Externý teplomer** (skutočný teplomer v miestnosti). Systém ho
 odvtedy použije namiesto senzora AC, vrátane hysteréznej logiky zapnutia/vypnutia.
+
+### "Idem domov, nech sa začne kúriť"
+
+Stlač **Začať kúriť** v hornom paneli (alebo zavolaj `smart_heating.coming_home`
+napr. z automatizácie v mobile). Izby v Auto prejdú na komfort, kým neprídeš.
 
 ### "Idem domov, chcem aby bolo teplo, aj keď je vysoká tarifa"
 

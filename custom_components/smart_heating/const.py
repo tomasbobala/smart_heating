@@ -21,7 +21,6 @@ CONF_NOTIFY_DIAGNOSTICS = "notify_diagnostics"
 CONF_NOTIFY_WEEKLY = "notify_weekly_report"        # tyzdenny report v nedelu vecer
 WEEKLY_REPORT_TIME = (20, 5)                       # nedela 20:05 (hodinove statistiky do 20:00 su hotove)
 CONF_LANGUAGE = "language"
-LANGUAGE_OPTIONS = ["auto", "en", "sk"]
 OPT_NUMBER_RANGES = "number_ranges"
 CONF_PV_SURPLUS_ENTITY = "pv_surplus_entity"
 CONF_BATTERY_SOC_ENTITY = "battery_soc_entity"
@@ -78,20 +77,17 @@ CONF_ECO_WEATHER = "eco_weather_entity"            # weather entita s hodinovou 
 # prepinace: kluc -> predvolene (vsetky nove funkcie predvolene vypnute, okrem mrazu z predpovede)
 ECO_SWITCHES = {
     "eco_dobeh": False,          # optimalne vypnutie pred nocou (dobeh podlahy)
-    "eco_prekmit": False,        # kompenzacia prekmitu (nizsi setpoint podla naucenych dobehov)
     "eco_hdo": False,            # predhrev v NT pred blokom VT
     "eco_slnko": False,          # rano kurit menej, ked ma svietit (FVE)
     "eco_mraz": True,            # dynamicke predkurenie pocita s mrazom z predpovede
     "eco_nepritomnost": False,   # nikto doma dlhsie -> bez predkurenia a komfortu v mraze
     "eco_prichod": False,        # osoba sa blizi domov -> komfort vopred
     "eco_mraz_mierny": False,    # vonku pod hranicou: Min + X namiesto plneho komfortu
-    "eco_pocitova": False,       # pri vyssej vlhkosti nizsi ciel (pocitova teplota)
 }
 # key -> (min, max, step, unit, default)
 ECO_NUMBERS = {
     "eco_dobeh_max": (0, 180, 15, "min", 60),
     "eco_dobeh_pokles": (0.1, 1.5, 0.1, "°C", 0.5),
-    "eco_prekmit_max": (0.1, 2.0, 0.1, "°C", 1.0),
     "eco_hdo_minuty": (15, 180, 15, "min", 60),
     "eco_hdo_plus": (0.5, 3.0, 0.5, "°C", 1.0),
     "eco_slnko_znizenie": (0.5, 3.0, 0.5, "°C", 1.0),
@@ -100,7 +96,6 @@ ECO_NUMBERS = {
     "eco_nepritomnost_minuty": (15, 720, 15, "min", 60),
     "eco_prichod_km": (1, 50, 1, "km", 10),
     "eco_mraz_plus": (0, 4, 0.5, "°C", 1.0),
-    "eco_pocitova_max": (0.1, 1.5, 0.1, "°C", 0.5),
 }
 ECO_STORE_VERSION = 1
 ECO_FORECAST_INTERVAL_MIN = 30
@@ -108,7 +103,6 @@ ECO_ARRIVAL_HOLD_MIN = 30        # ako dlho plati "blizi sa domov" po poslednom 
 ECO_ARRIVAL_MIN_DELTA_KM = 0.3   # najmensie priblizenie, ktore sa pocita
 
 HUB_EXTRA_NUMBERS = {**METER_NUMBERS, **PREHEAT_NUMBERS}
-HDD_BASE_TEMP = 18.0     # zaklad stupnodni (°C)
 # Vlhkost (len sledovanie, regulacia zatial nie)
 HUMIDITY_HIGH = 65.0     # % - dlhsie nad = riziko plesne / rosenia
 HUMIDITY_LOW = 30.0      # % - dlhsie pod = suchy vzduch
@@ -119,7 +113,6 @@ ZONE_TYPE_FLOOR_AC = "floor_ac"
 # Radiator (rele) drzi teplotu VZDUCHU, podlaha nezavisle drzi teplotu PODLAHY.
 # Nie kaskada ako floor_ac - dve samostatne regulacie v jednej zone (kupelna).
 ZONE_TYPE_RADIATOR_FLOOR = "radiator_floor"
-ZONE_TYPES = [ZONE_TYPE_FLOOR, ZONE_TYPE_FLOOR_AC, ZONE_TYPE_RADIATOR_FLOOR]
 
 # ---- Manualne rezimy zony ----
 MODE_AUTO = "Auto"
@@ -319,6 +312,9 @@ AC_SWITCH_DEFS = {
         "Podlaha len ked klima nestiha (podla rychlosti nahrievania)", "mdi:speedometer", True,
     ),
 }
+KRB_PV_RISE = 1.0             # po FVE akumulacii sa krb rata az pri naraste o toto nad vrchol z FVE
+COMING_HOME_DEFAULT_MIN = 120  # tlacidlo "Zacat kurit": ako dlho plati prichod domov
+AC_MIN_SWITCH_MIN = 10       # klima (pevny setpoint): najkratsi beh aj pauza - ochrana kompresora
 AC_RATE_WINDOW_MIN = 20      # z akeho useku sa pocita rychlost nahrievania klimou
 AC_RATE_MIN_SPAN_MIN = 10    # najkratsi usek, z ktoreho sa uz da rychlost urcit
 

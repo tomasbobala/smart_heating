@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.29.0b5 (beta)
+- **Removed: overshoot compensation** (`eco_prekmit`). It sent the thermostat a
+  setpoint up to 1 °C below the zone target; together with the thermostat's own
+  hysteresis rooms stayed 1–2 °C below target. The learned "overshoot" was also
+  wrong: a lower target (e.g. leaving home → Min) counted as an overshoot of
+  4–6 °C, and it was measured against the already lowered setpoint, so it never
+  unlearned. Thermostats now always get the zone target. Learned overshoot
+  values are dropped from `.storage/smart_heating.eco.<entry_id>`; the cooling
+  rate (for optimal stop before night) stays.
+- **Removed: felt-temperature target reduction** (`eco_pocitova`). The outdoor
+  Steadman formula could only lower the target. Humidity stays as information
+  (felt temperature, dew point, ventilation hint, alerts).
+- Old options of both functions are removed from the config entry on save.
+- **AC (fixed setpoint) short-cycle protection:** the AC runs and pauses at
+  least 10 min. A 0.5 °C thermometer jumping around the target with a small
+  hysteresis switched the AC on/off every minute.
+- **New sensor** `sensor.smart_heating_<id>_ciel` (target temperature,
+  `state_class: measurement`).
+- **New: Start heating (coming home).** Button in the overview card's top
+  panel and services `smart_heating.coming_home` (`minutes`, default 120) /
+  `smart_heating.coming_home_cancel`: rooms in Auto behave as if someone were
+  coming home (comfort) until someone arrives or the time runs out. Disabled
+  while someone is home. New zone attribute `prichod_tlacidlo_do`.
+- **Overview card: fireplace tile** shows the fireplace temperature next to the
+  status (tap opens the sensor). New zone attribute `fireplace_entity`.
+- **Removed: Repairs warning "solar accumulation above the fireplace
+  threshold".** Instead, solar heat no longer counts as a burning fireplace
+  after the surplus ends: the fireplace stops zones only when its temperature
+  rises 1 °C above the peak reached during the surplus, or normally again once
+  the room cools below threshold − hysteresis. An existing warning disappears
+  on the first update.
+- **Cleanup:** removed the unused "AC off, floor stores heat at the fireplace"
+  solar path (`fve_krb_podlaha` attribute), unused constants and texts.
+- **Room card 24 h chart:** actual temperature and the target that applied at
+  that time (dashed steps, from the new sensor's statistics); tooltip shows
+  time, actual and target. The min · avg · max line was replaced by a legend.
+
 ## 0.29.0b4 (beta)
 - **New: savings** (Global settings → group *Savings* in the overview card;
   all off by default except forecast frost; each room can opt out with the

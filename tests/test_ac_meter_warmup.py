@@ -1,6 +1,6 @@
 """0.25.0: prahy merača klímy (pohotovosť), spotreba v pohotovosti, logovanie nábehov
 bez akumulácie FVE a dynamické predkúrenie podľa nauceného nábehu."""
-from datetime import datetime, time, timedelta
+from datetime import time, timedelta
 from unittest.mock import patch
 
 from homeassistant.util import dt as dt_util

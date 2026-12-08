@@ -1,5 +1,5 @@
-"""Usporne funkcie: dobeh/prekmit, optimalne vypnutie, HDO, pocasie, nepritomnost, prichod,
-mierny utlm v mraze, pocitova teplota."""
+"""Usporne funkcie: dobeh (chladnutie), optimalne vypnutie, HDO, pocasie, nepritomnost,
+prichod, mierny utlm v mraze. 0.29.0b5: kompenzacia prekmitu a pocitova teplota zrusene."""
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
@@ -27,10 +27,10 @@ def _run(temps, setpoint=21.0, step_min=10):
     return run
 
 
-def test_coast_overshoot_and_cool_rate():
+def test_coast_cool_rate_without_overshoot():
     # 21.0 -> vrchol 21.6 po 30 min, potom za 1 h na 21.0
     rec = eco.coast_finish(_run([21.0, 21.3, 21.5, 21.6, 21.5, 21.4, 21.3, 21.2, 21.1, 21.0]))
-    assert rec["overshoot"] == 0.6
+    assert "overshoot" not in rec
     assert rec["cool_rate"] == pytest.approx(0.6, abs=0.01)
 
 
@@ -40,12 +40,14 @@ def test_coast_too_short_or_stopped_far_below_setpoint():
     assert "overshoot" not in rec and rec["cool_rate"] > 0      # tarifa / rucne - len chladnutie
 
 
-def test_overshoot_offset_needs_three_and_is_capped():
-    rows = [{"overshoot": 0.4}, {"overshoot": 0.6}]
-    assert eco.overshoot_offset(rows, 1.0) is None
-    rows.append({"overshoot": 2.5})
-    assert eco.overshoot_offset(rows, 1.0) == 0.6
-    assert eco.overshoot_offset([{"overshoot": 3}] * 3, 1.0) == 1.0
+def test_strip_overshoot_from_stored_coasts():
+    # realne zaznamy z Tomasovho HA (Kupelna): "prekmit" 5,5 °C po odchode z domu (ciel -> Min)
+    coast = {"a": [{"start": "s1", "outdoor": 0.1, "overshoot": 5.5, "cool_rate": 1.949},
+                   {"start": "s2", "outdoor": -1.3, "overshoot": 0.5}],
+             "b": [{"start": "s3", "outdoor": 1, "overshoot": 1.0}]}
+    out = eco.strip_overshoot(coast)
+    assert out == {"a": [{"start": "s1", "outdoor": 0.1, "cool_rate": 1.949}], "b": []}
+    assert not hasattr(eco, "overshoot_offset")
 
 
 def test_cooling_rate_prefers_similar_outdoor():
@@ -147,7 +149,7 @@ async def test_defaults_change_nothing(hass, bratislava, freezer):
     hass.states.async_set("person.tomas", "home")
     set_day(hass, "06:00:00", "20:00:00")
     z = compute(c)
-    assert z["target_temperature"] == 22 and z["setpoint_offset"] == 0
+    assert z["target_temperature"] == 22 and "setpoint_offset" not in z
 
 
 async def test_optimal_stop_switches_to_night_early(hass, bratislava, freezer):
@@ -165,23 +167,26 @@ async def test_optimal_stop_switches_to_night_early(hass, bratislava, freezer):
     assert compute(c)["target_temperature"] == 22
 
 
-async def test_overshoot_compensation_lowers_device_setpoint(hass, bratislava, freezer):
+async def test_old_overshoot_option_no_longer_lowers_device_setpoint(hass, bratislava, freezer):
+    """0.29.0b5: stara volba eco_prekmit a naucene prekmity termostat neznizuju -
+    termostat dostane presne ciel zony (predtym 22 - 1 = 21 a v izbe bola zima)."""
     at(freezer, 10)
-    c = make(hass, presence=["person.tomas"], eco_prekmit=True)
+    c = make(hass, presence=["person.tomas"], eco_prekmit=True, eco_prekmit_max=1.0)
     hass.states.async_set("person.tomas", "home")
     set_day(hass, "06:00:00", "20:00:00")
-    c._eco_data["coast"][Z] = [{"overshoot": 0.4}, {"overshoot": 0.5}, {"overshoot": 0.6}]
+    c._eco_data["coast"][Z] = [{"overshoot": 5.5}, {"overshoot": 6.0}, {"overshoot": 4.0}]
     temps = async_mock_service(hass, "climate", "set_temperature")
     async_mock_service(hass, "climate", "set_hvac_mode")
     z = compute(c)
-    assert z["target_temperature"] == 22 and z["setpoint_offset"] == 0.5
+    assert z["target_temperature"] == 22
+    assert "prekmit" not in z["eco"] and "prekmit_korekcia" not in z["eco"]
     with patch.object(c, "_notify", new=AsyncMock()):
         await c._async_apply()
     await hass.async_block_till_done()
-    assert temps[-1].data["temperature"] == 21.5
+    assert temps[-1].data["temperature"] == 22
 
 
-async def test_coast_tracking_records_overshoot(hass, bratislava, freezer):
+async def test_coast_tracking_records_cool_rate_only(hass, bratislava, freezer):
     at(freezer, 10)
     c = make(hass, presence=["person.tomas"])
     hass.states.async_set("person.tomas", "home")
@@ -198,7 +203,7 @@ async def test_coast_tracking_records_overshoot(hass, bratislava, freezer):
         step("idle", t, 10)
     step("heating", 21.7, 30)
     rec = c._eco_data["coast"][Z][0]
-    assert rec["overshoot"] == 0.5 and rec["cool_rate"] > 0
+    assert "overshoot" not in rec and rec["cool_rate"] > 0
 
 
 async def test_hdo_preheat_raises_target_before_high_tariff(hass, bratislava, freezer):
@@ -298,7 +303,8 @@ async def test_mild_setback_in_frost(hass, bratislava, freezer):
     assert z["target_temperature"] == 18.5 and "mierny" in z["reason"]
 
 
-async def test_felt_temperature_lowers_target(hass, bratislava, freezer):
+async def test_felt_temperature_no_longer_lowers_target(hass, bratislava, freezer):
+    """0.29.0b5: pocitova teplota je len informacia, ciel neznizuje (ani so starou volbou)."""
     at(freezer, 13)
     zone_extra = {"humidity_entity": "sensor.rh"}
     c = make(hass, presence=["person.tomas"], eco_pocitova=True, eco_pocitova_max=0.5)
@@ -308,4 +314,27 @@ async def test_felt_temperature_lowers_target(hass, bratislava, freezer):
     set_day(hass, "06:00:00", "22:00:00")
     z = compute(c)
     assert z["felt_temperature"] > z["current_temperature"]
-    assert z["target_temperature"] == 21.5 and z["eco"]["pocitova"] == -0.5
+    assert z["target_temperature"] == 22 and "pocitova" not in z["eco"]
+
+
+async def test_coming_home_button(hass, bratislava, freezer):
+    """0.29.0b5: tlacidlo "Zacat kurit" - zona sa sprava ako pri prichode domov
+    (komfort), kym niekto nepride alebo neuplynie cas. Netreba zapnute usporne funkcie."""
+    at(freezer, 13)
+    c = make(hass, presence=["person.tomas"])
+    hass.states.async_set("person.tomas", "not_home")
+    no_preheat(hass)
+    set_day(hass, "06:00:00", "22:00:00")
+    c.async_recompute_and_apply = AsyncMock()
+    assert compute(c)["target_temperature"] == 17          # nikto doma -> Min
+    await c.async_coming_home(60)
+    z = compute(c)
+    assert z["target_temperature"] == 22 and "tlačidlo" in z["reason"]
+    freezer.tick(timedelta(minutes=61))
+    assert compute(c)["target_temperature"] == 17          # cas vyprsal
+    await c.async_coming_home()
+    hass.states.async_set("person.tomas", "home")
+    compute(c)
+    assert c._coming_home_until is None                     # niekto prisiel - tlacidlo konci
+    hass.states.async_set("person.tomas", "not_home")
+    assert compute(c)["target_temperature"] == 17

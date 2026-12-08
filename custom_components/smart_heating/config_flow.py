@@ -248,7 +248,11 @@ HUB_CLEARABLE = (CONF_OUTDOOR_HUMIDITY, CONF_OUTDOOR_PRESSURE, CONF_ECO_WEATHER)
 
 
 # Kluce zo starsich verzii, ktore kod uz nepouziva - pri ulozeni sa odstrania.
-OBSOLETE_OPTIONS = ("fireplace_burning_entity",)
+OBSOLETE_OPTIONS = (
+    "fireplace_burning_entity",
+    # 0.29.0b5: odstranene usporne funkcie (kompenzacia prekmitu, pocitova teplota)
+    "eco_prekmit", "eco_prekmit_max", "eco_pocitova", "eco_pocitova_max",
+)
 
 
 def _cleanup_options(options: dict) -> dict:

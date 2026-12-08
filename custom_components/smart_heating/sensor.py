@@ -20,6 +20,7 @@ from .const import (
     CONF_OUTDOOR_SENSOR,
     CONF_PRESENCE_ENTITIES,
     CONF_PV_SURPLUS_ENTITY,
+    CONF_FIREPLACE_TEMP_ENTITY,
     CONF_TARIFF_ENTITY,
     DOMAIN,
     OPT_ZONES,
@@ -63,6 +64,7 @@ async def async_setup_entry(
     for zone_id, zone in entry.options.get(OPT_ZONES, {}).items():
         entities.append(ZoneReasonSensor(coordinator, zone_id, zone["name"]))
         entities.append(ZoneTemperatureSensor(coordinator, zone_id, zone["name"]))
+        entities.append(ZoneTargetSensor(coordinator, zone_id, zone["name"]))
     entities.append(PvCascadeSensor(coordinator))
     entities.append(PvEnergySensor(coordinator))
     for key in HOUSE_SOURCES:
@@ -77,7 +79,7 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
     # kazdej zmene dovodu. Karty ju citaju zo stavu, nie z historie.
     _unrecorded_attributes = frozenset({
         "zone_id", "config_entry_id", "zone_type", "radiator_entity", "floor_max",
-        "power_entities", "energy_entities", "sources", "outdoor_entity", "tariff_entity",
+        "power_entities", "energy_entities", "sources", "outdoor_entity", "tariff_entity", "fireplace_entity",
         "pv_surplus_entity", "presence_entities", "manual_presence_entities",
         "outdoor_humidity_entity", "outdoor_pressure_entity", "humidity_entity",
         "nabehy", "dynamicke_predkurenie", "next_block", "uspory",
@@ -133,7 +135,6 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             "fve_akumulacia_ciel": z.get("pv_acc_target"),
             "fve_akumulacia_max": z.get("pv_acc_max"),
             "fve_akumulacia_od": z.get("pv_acc_since"),     # posledny krok - karta ukaze cas do dalsieho
-            "fve_krb_podlaha": z.get("pv_krb_floor", False),
             "fve_krb_ignorovany": z.get("pv_krb_ignored", False),
             "krb_override": z["krb_override"],
             "tariff_blocked": z["tariff_blocked"],
@@ -199,6 +200,9 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             "ventilation": z.get("ventilation"),
             "humidity_alert": z.get("humidity_alert"),
             "tariff_entity": self.coordinator.entry.options.get(CONF_TARIFF_ENTITY),
+            "fireplace_entity": self.coordinator.entry.options.get(CONF_FIREPLACE_TEMP_ENTITY),
+            "prichod_tlacidlo_do": (self.coordinator._coming_home_until.isoformat()
+                                    if self.coordinator._coming_home_active() else None),
             "pv_surplus_entity": self.coordinator.entry.options.get(CONF_PV_SURPLUS_ENTITY),
             "presence_entities": list(zone_conf.get(CONF_PRESENCE_ENTITIES, [])),
             "manual_presence_entities": list(zone_conf.get(CONF_MANUAL_PRESENCE_ENTITIES, [])),
@@ -228,6 +232,26 @@ class ZoneTemperatureSensor(CoordinatorEntity[SmartHeatingCoordinator], SensorEn
     @property
     def native_value(self):
         value = self.coordinator.data["zones"][self._zone_id].get("current_temperature")
+        try:
+            return round(float(value), 2) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+
+class ZoneTargetSensor(ZoneTemperatureSensor):
+    """Pozadovana teplota zony (ciel, ktory integracia prave drzi). Ma state_class
+    measurement, takze karta z 5-min statistik nakresli v grafe 24 h, aky ciel
+    platil v danom case - bez tazkeho dotazu na historiu atributov."""
+
+    def __init__(self, coordinator: SmartHeatingCoordinator, zone_id: str, zone_name: str) -> None:
+        super().__init__(coordinator, zone_id, zone_name)
+        self._attr_unique_id = f"{DOMAIN}_{zone_id}_ciel"
+        self.entity_id = f"sensor.smart_heating_{zone_id}_ciel"
+        self._attr_name = f"{zone_name} požadovaná teplota"
+
+    @property
+    def native_value(self):
+        value = self.coordinator.data["zones"][self._zone_id].get("target_temperature")
         try:
             return round(float(value), 2) if value is not None else None
         except (TypeError, ValueError):

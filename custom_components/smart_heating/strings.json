@@ -35,8 +35,6 @@
           "eco_dobeh": "Savings: optimal stop before night (room coasts, learned cooling rate)",
           "eco_dobeh_max": "Optimal stop: at most minutes earlier",
           "eco_dobeh_pokles": "Optimal stop: allowed drop by the start of night (°C)",
-          "eco_prekmit": "Savings: overshoot compensation (lower device setpoint by learned overshoot)",
-          "eco_prekmit_max": "Overshoot compensation: at most (°C)",
           "eco_hdo": "Savings: pre-heat in low tariff before a high-tariff block (learned HDO times)",
           "eco_hdo_minuty": "HDO pre-heat: minutes before high tariff",
           "eco_hdo_plus": "HDO pre-heat: raise target by (°C)",
@@ -50,9 +48,7 @@
           "eco_prichod": "Savings: start comfort when someone approaches home (GPS)",
           "eco_prichod_km": "Coming home: distance (km)",
           "eco_mraz_mierny": "Savings: below outdoor threshold use Min + X instead of comfort",
-          "eco_mraz_plus": "Mild setback in frost: Min + (°C)",
-          "eco_pocitova": "Savings: lower target when it feels warmer (humidity)",
-          "eco_pocitova_max": "Felt temperature: at most (°C)"
+          "eco_mraz_plus": "Mild setback in frost: Min + (°C)"
         }
       }
     },
@@ -134,8 +130,6 @@
           "eco_dobeh": "Savings: optimal stop before night (room coasts, learned cooling rate)",
           "eco_dobeh_max": "Optimal stop: at most minutes earlier",
           "eco_dobeh_pokles": "Optimal stop: allowed drop by the start of night (°C)",
-          "eco_prekmit": "Savings: overshoot compensation (lower device setpoint by learned overshoot)",
-          "eco_prekmit_max": "Overshoot compensation: at most (°C)",
           "eco_hdo": "Savings: pre-heat in low tariff before a high-tariff block (learned HDO times)",
           "eco_hdo_minuty": "HDO pre-heat: minutes before high tariff",
           "eco_hdo_plus": "HDO pre-heat: raise target by (°C)",
@@ -149,9 +143,7 @@
           "eco_prichod": "Savings: start comfort when someone approaches home (GPS)",
           "eco_prichod_km": "Coming home: distance (km)",
           "eco_mraz_mierny": "Savings: below outdoor threshold use Min + X instead of comfort",
-          "eco_mraz_plus": "Mild setback in frost: Min + (°C)",
-          "eco_pocitova": "Savings: lower target when it feels warmer (humidity)",
-          "eco_pocitova_max": "Felt temperature: at most (°C)"
+          "eco_mraz_plus": "Mild setback in frost: Min + (°C)"
         },
         "description": "Smart Heating version {version}"
       },
@@ -360,16 +352,26 @@
           "description": "Internal zone ID or the zone's climate entity."
         }
       }
+    },
+    "coming_home": {
+      "name": "Start heating (coming home)",
+      "description": "Rooms in Auto behave as if someone is coming home (comfort) until someone arrives or the time runs out.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long at most (default 120)."
+        }
+      }
+    },
+    "coming_home_cancel": {
+      "name": "Cancel coming home",
+      "description": "Ends Start heating, rooms return to the schedule."
     }
   },
   "issues": {
     "pv_soc_no_gap": {
       "title": "Solar cascade: start SOC is not above stop SOC",
       "description": "Battery start SOC ({start} %) is not higher than stop SOC ({stop} %). When the battery hovers around this value, solar heating keeps switching on and off (thermostat relays click). Set the stop SOC at least 5 % lower in Smart Heating → Configure → Global settings."
-    },
-    "krb_pv_conflict": {
-      "title": "{zone}: solar accumulation above the fireplace threshold",
-      "description": "The fireplace sensor is in {zone} and the fireplace threshold is {threshold} °C, but solar accumulation may heat the room up to {max} °C. While the surplus lasts the fireplace is ignored, but rooms that don't heat from the surplus switch off, and after the surplus ends the warm room is treated as a burning fireplace until it cools below the threshold. Lower the zone's solar max temperature below {threshold} °C (zone card → settings → Temperatures)."
     }
   }
 }

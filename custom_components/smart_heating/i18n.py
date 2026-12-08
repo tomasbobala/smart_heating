@@ -2,11 +2,11 @@
 notification messages. Independent from the card's own client-side i18n."""
 from __future__ import annotations
 
-LANG_AUTO = "auto"
 
 TEXTS: dict[str, dict[str, str]] = {
     # --- manual/auto reasons ---
     "reason_boost": {"en": "Boost active", "sk": "Boost aktívny"},
+    "reason_coming_home": {"en": "Auto: coming home (button, until {time})", "sk": "Auto: príchod domov (tlačidlo, do {time})"},
     "reason_eco_arrival": {"en": "Auto: coming home - warming up", "sk": "Auto: príchod domov - nahrieva sa"},
     "reason_eco_dobeh": {"en": "Auto: optimal stop - the room coasts until night ({time})",
                          "sk": "Auto: optimálne vypnutie - izba dobehne do noci ({time})"},
@@ -14,7 +14,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "reason_eco_cold_mild": {"en": "Auto: below outdoor threshold - mild setback {t}°C",
                              "sk": "Auto: vonku pod hranicou - mierny útlm {t} °C"},
     "eco_suffix": {"en": " · saving: {parts}", "sk": " · úspora: {parts}"},
-    "eco_part_felt": {"en": "felt −{v}°", "sk": "pocitová −{v}°"},
     "eco_part_sun": {"en": "sunny day −{v}°", "sk": "slnečno −{v}°"},
     "eco_part_hdo": {"en": "pre-heat before high tariff {time} +{v}°", "sk": "predhrev pred VT {time} +{v}°"},
     "reason_boost_until": {"en": "Boost: {temp}°C until {time}", "sk": "Boost: {temp} °C do {time}"},
@@ -117,12 +116,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Solar surplus - storing heat: {target}°C (max {max}°C)",
         "sk": "FVE prebytok – akumulácia tepla: {target}°C (max {max}°C)",
     },
-    "reason_pv_krb_floor": {
-        "en": "Solar surplus - fireplace area warm ({fireplace_temp}°C): AC off, floor stores heat up to {floor_max}°C",
-        "sk": "FVE prebytok – pri krbe teplo ({fireplace_temp}°C): klíma stop, podlaha akumuluje do {floor_max}°C",
-    },
     "reason_pv_krb_ignored": {"en": " (fireplace ignored)", "sk": " (krb sa ignoruje)"},
-    "source_floor_pv": {"en": "Floor (solar storage)", "sk": "Podlaha (akumulácia FVE)"},
     "reason_floor_sensor_lost": {
         "en": "STOP floor heating: floor sensor unavailable or implausible (overheat protection)",
         "sk": "STOP podlahovky: senzor podlahy nedostupný alebo nezmyselný (ochrana pred prehriatím)",
@@ -253,10 +247,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "notif_boost_until": {
         "en": "Heating switched on in zone {zone}: {temp}°C until {time}.",
         "sk": "Kúrenie zapnuté v zóne {zone}: {temp} °C do {time}.",
-    },
-    "notif_boost": {
-        "en": "Boost activated in zone {zone} for {hours} h.",
-        "sk": "Boost aktivovaný v zóne {zone} na {hours} h.",
     },
 }
 

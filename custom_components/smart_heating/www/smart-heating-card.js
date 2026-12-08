@@ -23,7 +23,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "0.29.0b4";
+const CARD_VERSION = "0.29.0b5";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -123,7 +123,9 @@ const I18N = {
   bst_add: { en: "+1 h", sk: "+1 h" },
   bst_stop: { en: "End boost", sk: "Ukončiť boost" },
   now: { en: "now", sk: "teraz" },
-  tip_target: { en: "target now {t}°", sk: "cieľ teraz {t}°" },
+  tip_target: { en: "target {t}°", sk: "požadovaná {t}°" },
+  lg_actual: { en: "actual", sk: "skutočná" },
+  lg_target: { en: "target", sk: "požadovaná" },
   boost_start: { en: "Start Boost", sk: "Spustiť Boost" },
 
   settings: { en: "Settings", sk: "Nastavenia" },
@@ -177,6 +179,10 @@ const I18N = {
   ov_krb: { en: "Fireplace", sk: "Krb" },
   ov_krb_on: { en: "Stops {n} zones", sk: "Vypína zóny: {n}" },
   ov_krb_off: { en: "No effect", sk: "Bez vplyvu" },
+  ov_come: { en: "Start heating", sk: "Začať kúriť" },
+  ov_come_title: { en: "Rooms heat as if someone is coming home (until someone arrives, at most 2 h)", sk: "Izby kúria, akoby niekto prichádzal domov (kým niekto nepríde, najviac 2 h)" },
+  ov_come_on: { en: "Coming home till {t} · Cancel", sk: "Príchod do {t} · Zrušiť" },
+  ov_come_home: { en: "Someone is home", sk: "Niekto je doma" },
   ov_emergency: { en: "Emergency", sk: "Núdzová ochrana" },
   ov_boost: { en: "Boost", sk: "Boost" },
   ov_active_in: { en: "{n} zones", sk: "zóny: {n}" },
@@ -210,7 +216,6 @@ const I18N = {
   st_hum: { en: "Humidity (average)", sk: "Vlhkosť (priemer)" },
   st_hum_out: { en: "Outside", sk: "Vonku" },
   st_tap_hint: { en: "Tap a bar for details", sk: "Ťuknite na stĺpec pre detail" },
-  st_fve_none: { en: "no data yet", sk: "zatiaľ bez dát" },
   st_grid: { en: "From the grid", sk: "Zo siete" },
   st_eff: { en: "Per degree-day", sk: "Na 1 stupeňodeň" },
   st_better: { en: "{p} % better than the previous period", sk: "o {p} % lepšie ako predchádzajúce obdobie" },
@@ -286,7 +291,6 @@ const I18N = {
   pv_f_avail: { en: "Surplus", sk: "Prebytok" },
   pv_f_add_at: { en: "adds from {w}", sk: "pridá od {w}" },
   pv_r_add: { en: "Surplus is enough – P{n} joins in {m}", sk: "Prebytok stačí – P{n} sa pridá o {m}" },
-  pv_r_add_max: { en: "All priorities are on", sk: "Všetky priority sú zapnuté" },
   pv_r_shed: { en: "{why} – P{n} is removed in {m}", sk: "{why} – P{n} sa odoberie o {m}" },
   pv_r_hold: { en: "Holding – surplus below {w} needed for the next priority", sk: "Drží sa – na ďalšiu prioritu treba prebytok aspoň {w}" },
   pv_r_hold_top: { en: "Holding – all priorities are on", sk: "Drží sa – všetky priority sú zapnuté" },
@@ -309,7 +313,6 @@ const I18N = {
   pv_z_wait_higher: { en: "waiting for higher priorities", sk: "čaká na vyššie priority" },
   pv_z_wait: { en: "waiting for surplus", sk: "čaká na prebytok" },
   pv_z_krb: { en: "blocked – fireplace", sk: "blokované – krb" },
-  pv_z_krb_floor: { en: "AC off (fireplace), floor storing", sk: "klíma stop (krb), akumuluje podlaha" },
   pv_z_floor: { en: "blocked – floor at max", sk: "blokované – podlaha na maxime" },
   pv_z_off: { en: "off", sk: "vypnutá" },
   pv_no_fve: { en: "Not using surplus", sk: "Nevyužívajú prebytok" },
@@ -352,8 +355,6 @@ const I18N = {
   of_eco_dobeh: { en: "Optimal stop before night", sk: "Optimálne vypnutie pred nocou" },
   of_eco_dobeh_max: { en: "…at most earlier", sk: "…najviac skôr o" },
   of_eco_dobeh_pokles: { en: "…allowed drop by night", sk: "…dovolený pokles do noci" },
-  of_eco_prekmit: { en: "Overshoot compensation", sk: "Kompenzácia prekmitu" },
-  of_eco_prekmit_max: { en: "…at most", sk: "…najviac" },
   of_eco_hdo: { en: "Pre-heat before high tariff (HDO)", sk: "Predhrev pred VT (HDO)" },
   of_eco_hdo_minuty: { en: "…minutes before", sk: "…minút pred VT" },
   of_eco_hdo_plus: { en: "…raise target by", sk: "…zvýšiť cieľ o" },
@@ -368,15 +369,11 @@ const I18N = {
   of_eco_prichod_km: { en: "…distance", sk: "…vzdialenosť" },
   of_eco_mraz_mierny: { en: "Mild setback in frost (Min + X)", sk: "Mierny útlm v mraze (Min + X)" },
   of_eco_mraz_plus: { en: "…Min +", sk: "…Min +" },
-  of_eco_pocitova: { en: "Felt temperature (humidity)", sk: "Pocitová teplota (vlhkosť)" },
-  of_eco_pocitova_max: { en: "…at most", sk: "…najviac" },
   toggle_eco: { en: "Savings (global settings)", sk: "Úsporné funkcie (globálne nastavenia)" },
-  eco_info_overshoot: { en: "overshoot {v}° ({n} coasts)", sk: "prekmit {v}° ({n} dobehov)" },
   eco_info_learning: { en: "learning: {n} of 3 coasts", sk: "učí sa: {n} z 3 dobehov" },
   eco_info_cool: { en: "cools {v}°/h", sk: "chladne {v}°/h" },
   eco_info_stop: { en: "optimal stop {m} min before night", sk: "vypnutie {m} min pred nocou" },
   eco_info_hdo: { en: "next high tariff {t}", sk: "ďalšia VT {t}" },
-  badge_eco_sp: { en: "Setpoint −{v}° (overshoot)", sk: "Setpoint −{v}° (prekmit)" },
   badge_eco_arrival: { en: "Coming home", sk: "Príchod domov" },
   badge_eco_away: { en: "Nobody home", sk: "Nikto doma" },
   cons_standby: { en: "standby", sk: "pohot." },
@@ -566,7 +563,7 @@ const HELP = {
     { k: "acc", t: "Akumulácia tepla z prebytku", p: [
       "Keď je prebytok a izba je už nahriata, cieľ sa postupne zvyšuje po krokoch až po maximálnu teplotu z FVE danej izby. Teplo sa tak uloží do podlahy a stien. Po skončení prebytku alebo počas pauzy sa cieľ vráti na bežnú teplotu." ] },
     { k: "krb_ac", t: "Krb a klíma s podlahou", p: [
-      "Krb vypne zóny, keď teplota pri krbe dosiahne hranicu. Hysterézia krbu (nastavenia integrácie, predvolene 1 °C) zabráni preblikávaniu: zóny sa vrátia až keď teplota klesne pod hranicu mínus hysterézia. Izby, ktoré práve kúria z prebytku FVE, krb nevypína – energia zo slnka je zadarmo.",
+      "Krb vypne zóny, keď teplota pri krbe dosiahne hranicu. Hysterézia krbu (nastavenia integrácie, predvolene 1 °C) zabráni preblikávaniu: zóny sa vrátia až keď teplota klesne pod hranicu mínus hysterézia. Izby, ktoré práve kúria z prebytku FVE, krb nevypína – energia zo slnka je zadarmo. Teplo z FVE sa ani po skončení prebytku neráta ako horiaci krb: krb začne vypínať až keď teplota stúpne o 1 °C nad vrchol počas prebytku.",
       "V izbe s klímou a podlahou kúri najprv klíma. Prepínač Podlaha len keď klíma nestíha meria, ako rýchlo klíma izbu nahrieva; podlaha sa zapne až keď by klíma cieľ nedosiahla do nastaveného času. Panel Nábehy ukazuje spotrebu na 1 °C klímou a s podlahou." ] },
     { k: "floor", t: "Podlaha – max. a min. teplota", p: [
       "Max. teplota podlahy chráni krytinu: pri nej sa podlaha vypne a znova zapne až pod hranicou zníženou o hysterézu. Odporúčanie: drevo a vinyl 27 °C, dlažba 29 °C, kúpeľňa 30–32 °C.",
@@ -576,11 +573,10 @@ const HELP = {
     { k: "eco", t: "Úspory", p: [
       "Úsporné funkcie sa zapínajú tu v skupine Úspory a platia v režime Auto; každá izba ich môže vypnúť prepínačom Úsporné funkcie. Ochrana podlahy, krb a protimrazová ochrana platia vždy.",
       "Optimálne vypnutie: denný komfort skončí skôr (najviac o nastavené minúty), aby izba do začiatku noci vychladla najviac o dovolený pokles. Rýchlosť chladnutia sa učí z dobehov po vypnutí kúrenia; kým nie sú 3 dobehy, použije sa polovica maxima.",
-      "Kompenzácia prekmitu: podlaha po vypnutí ešte hreje a teplota prestrelí cieľ. Integrácia sa naučí medián prekmitu a termostatu posiela o toľko nižší setpoint (najviac nastavené maximum). Učí sa vždy, uplatní sa až po zapnutí.",
       "Predhrev pred VT: integrácia si zapamätá, kedy tarifná entita prechádza z NT do VT (čas sa musí zopakovať aspoň v 2 dňoch). Pred ďalším blokom VT zvýši cieľ, podlaha nahreje zásobu za lacnú tarifu.",
       "Počasie (nastav entitu počasia vo všetkých nastaveniach integrácie): pri slnečnej predpovedi ráno kúri menej, teplo dodá FVE; dynamické predkúrenie počíta s najnižšou teplotou na najbližších 12 h.",
       "Nikto doma: keď sú všetky osoby zo zón preč dlhšie ako nastavený čas, neplatí predkúrenie ani komfort pri mraze (zostáva Min). Príchod domov: keď sa osoba s GPS blíži domov a je bližšie ako nastavená vzdialenosť, izby s touto osobou začnú kúriť na komfort.",
-      "Mierny útlm v mraze: pri vonkajšej teplote pod hranicou prázdna izba drží Min + X namiesto plného komfortu. Pocitová teplota: pri vyššej vlhkosti je pocitovo teplejšie, cieľ sa zníži najviac o nastavenú hodnotu." ] },
+      "Mierny útlm v mraze: pri vonkajšej teplote pod hranicou prázdna izba drží Min + X namiesto plného komfortu." ] },
     { k: "modes", t: "Režimy, predkúrenie a boost", p: [
       "Auto riadi teplotu podľa prítomnosti, času a vonkajšej teploty; Deň, Noc, Min a Mráz sú pevné ciele, Vypnuté izbu pustí. Predkúrenie začne vopred, aby bolo teplo pri príchode (dynamické podľa naučených nábehov). Tlačidlo 🚀 Kúriť teraz (boost) hneď zapne kúrenie na zvolenú teplotu na 1–3 h alebo do ďalšej zmeny rozvrhu, potom sa izba vráti k rozvrhu. Pre automatizácie: smart_heating.boost (zone_id, temperature, minutes / until_next_block) a smart_heating.boost_cancel." ] },
   ],
@@ -603,7 +599,7 @@ const HELP = {
     { k: "acc", t: "Heat accumulation from the surplus", p: [
       "With a surplus and a warm room, the target rises step by step up to the room's maximum solar temperature, storing heat in the floor and walls. When the surplus ends or during a pause, the target returns to normal." ] },
     { k: "krb_ac", t: "Fireplace and AC with floor", p: [
-      "The fireplace switches zones off when the temperature near it reaches the threshold. The fireplace hysteresis (integration settings, 1 °C by default) prevents flapping: zones return only once it drops below the threshold minus the hysteresis. Rooms heating from the solar surplus are not switched off by the fireplace – solar energy is free.",
+      "The fireplace switches zones off when the temperature near it reaches the threshold. The fireplace hysteresis (integration settings, 1 °C by default) prevents flapping: zones return only once it drops below the threshold minus the hysteresis. Rooms heating from the solar surplus are not switched off by the fireplace – solar energy is free. Solar heat does not count as a burning fireplace after the surplus ends either: the fireplace stops zones only once the temperature rises 1 °C above the peak during the surplus.",
       "In a room with AC and floor the AC heats first. The switch Floor only when the AC can't keep up measures how fast the AC warms the room; the floor joins only if the AC wouldn't reach the target within the set time. The Warm-ups panel shows energy per 1 °C with AC and with the floor." ] },
     { k: "floor", t: "Floor – max and min temperature", p: [
       "The max floor temperature protects the covering: the floor switches off there and back on only below it minus the hysteresis. Typical: wood and vinyl 27 °C, tiles 29 °C, bathroom 30–32 °C.",
@@ -613,11 +609,10 @@ const HELP = {
     { k: "eco", t: "Savings", p: [
       "Savings are switched on here in the Savings group and apply in Auto mode; each room can opt out with its Savings switch. Floor protection, fireplace and frost protection always apply.",
       "Optimal stop: daytime comfort ends earlier (at most the set minutes) so the room cools by at most the allowed drop by the start of night. The cooling rate is learned from coasts after heating stops; until 3 coasts exist, half the maximum is used.",
-      "Overshoot compensation: the floor keeps heating after switching off and the temperature overshoots. The integration learns the median overshoot and sends the thermostat a setpoint lower by that (at most the set maximum). It always learns, it applies only when switched on.",
       "Pre-heat before high tariff: the integration remembers when the tariff entity switches from low to high (the time must repeat on at least 2 days). Before the next high-tariff block it raises the target so the floor stores heat at the cheap rate.",
       "Weather (set the weather entity in the full integration settings): with a sunny forecast it heats less in the morning, solar supplies the heat; dynamic pre-heat counts with the lowest temperature in the next 12 h.",
       "Nobody home: when all people of the zones are away longer than the set time, pre-heating and comfort in frost do not apply (Min stays). Coming home: when a person with GPS approaches and is closer than the set distance, rooms with that person start heating to comfort.",
-      "Mild setback in frost: below the outdoor threshold an empty room keeps Min + X instead of full comfort. Felt temperature: with higher humidity it feels warmer, the target is lowered by at most the set value." ] },
+      "Mild setback in frost: below the outdoor threshold an empty room keeps Min + X instead of full comfort." ] },
     { k: "modes", t: "Modes, pre-heating and boost", p: [
       "Auto follows presence, time and outdoor temperature; Day, Night, Min and Frost are fixed targets, Off leaves the room alone. Pre-heating starts early so it's warm when you arrive (dynamic from learned warm-ups). The 🚀 Heat now (boost) button switches heating on at once to a chosen temperature for 1–3 h or until the next schedule change, then the room returns to its schedule. For automations: smart_heating.boost (zone_id, temperature, minutes / until_next_block) and smart_heating.boost_cancel." ] },
   ],
@@ -1269,7 +1264,11 @@ class SmartHeatingCard extends HTMLElement {
       .sh-root.is-cool .sh-spark { color: var(--sh-cool); }
       .sh-lg { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--sh-sub); opacity: .8;
         font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
-      .sh-lg-v { overflow: hidden; text-overflow: ellipsis; }
+      .sh-lg-v { overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 4px; }
+      .sh-lg-v i { display: inline-block; flex: none; width: 14px; height: 0; border-top: 2px solid currentColor; }
+      .sh-lg-v i.sh-lg-a { color: var(--sh-heat); }
+      .sh-root.is-cool .sh-lg-v i.sh-lg-a { color: var(--sh-cool); }
+      .sh-lg-v i.sh-lg-t { border-top: 2px dashed var(--sh-ok); margin-left: 6px; }
 
       /* odchylka · podlaha · ciel: vzdy jeden riadok. Zalomenie podla dlzky textu (v cieli /
          -0,7° pod) menilo vysku karty o ~30 px pri kazdej zmene teploty a na desktope s nou
@@ -1845,7 +1844,6 @@ class SmartHeatingCard extends HTMLElement {
     if (zAttrs.floor_guard) badges.push(["info", this._t("badge_floor_min")]);
     if (zAttrs.fve_caka) badges.push(["info", this._t("badge_pv_waiting")]);
     const eco = zAttrs.uspory || {};
-    if (eco.prekmit_korekcia) badges.push(["ok", this._t("badge_eco_sp", { v: fmtNum(eco.prekmit_korekcia, this._lang) })]);
     if (eco.prichod) badges.push(["ok", this._t("badge_eco_arrival")]);
     if (eco.nepritomnost) badges.push(["ok", this._t("badge_eco_away")]);
     const problems = Array.isArray(zAttrs.problemy) ? zAttrs.problemy : [];
@@ -1899,6 +1897,10 @@ class SmartHeatingCard extends HTMLElement {
     return eid(this._zoneId, "sensor", "teplota");
   }
 
+  _targetStatId() {
+    return eid(this._zoneId, "sensor", "ciel");
+  }
+
   _maybeFetchStats() {
     const hass = this._hass;
     if (!hass || typeof hass.callWS !== "function" || this._statsLoading) return;
@@ -1907,38 +1909,27 @@ class SmartHeatingCard extends HTMLElement {
     this._statsLoading = true;
     const now = Date.now();
     const statId = this._statId();
+    const tgtId = this._targetStatId();
     hass
       .callWS({
         type: "recorder/statistics_during_period",
         start_time: new Date(now - DAY_MS).toISOString(),
         end_time: new Date(now).toISOString(),
-        statistic_ids: [statId],
+        statistic_ids: [statId, tgtId],
         period: "5minute",
-        types: ["mean", "min", "max"],
+        types: ["mean"],
       })
       .then((res) => {
-        const rows = (res && res[statId]) || [];
-        const points = [];
-        let mn = null;
-        let mx = null;
-        let sum = 0;
-        let cnt = 0;
-        const raw = [];
-        for (const r of rows) {
-          const t = tsOf(r.start);
-          const mean = num(r.mean);
-          if (mean != null && !isNaN(t)) {
-            points.push([t, mean]);
-            raw.push({ t, v: mean, lo: num(r.min), hi: num(r.max) });
-            sum += mean;
-            cnt += 1;
+        const series = (id) => {
+          const out = [];
+          for (const r of (res && res[id]) || []) {
+            const t = tsOf(r.start);
+            const v = num(r.mean);
+            if (v != null && !isNaN(t)) out.push([t, Math.round(v * 10) / 10]);
           }
-          const lo = num(r.min);
-          const hi = num(r.max);
-          if (lo != null) mn = mn == null ? lo : Math.min(mn, lo);
-          if (hi != null) mx = mx == null ? hi : Math.max(mx, hi);
-        }
-        this._stats = { points: smooth(downsample(points, 48)), raw, avg: cnt ? sum / cnt : null, min: mn, max: mx, at: now };
+          return out;
+        };
+        this._stats = { points: series(statId), targets: series(tgtId), at: now };
         this._statsFetchedAt = Date.now();
         this._renderChart();
       })
@@ -1960,9 +1951,8 @@ class SmartHeatingCard extends HTMLElement {
     const st = this._stats || {};
 
     const lg = this.querySelector(".sh-lg-v");
-    lg.textContent = st.avg != null
-      ? `min ${fmtNum(st.min, lang)}° · Ø ${fmtNum(st.avg, lang)}° · max ${fmtNum(st.max, lang)}°`
-      : "";
+    const lgHtml = `<i class="sh-lg-a"></i>${esc(this._t("lg_actual"))} <i class="sh-lg-t"></i>${esc(this._t("lg_target"))}`;
+    if (lg._shHtml !== lgHtml) { lg.innerHTML = lgHtml; lg._shHtml = lgHtml; }
 
     // Kym sa statistiky nenazbieraju za cely den (napr. hned po instalacii),
     // graf sa roztiahne na dostupny usek a popis ukaze jeho skutocnu dlzku.
@@ -1973,11 +1963,13 @@ class SmartHeatingCard extends HTMLElement {
     const hours = Math.max(1, Math.round((now - t0) / 3600000));
     this.querySelector(".sh-lg-span").textContent = hours >= 23 ? this._t("h24") : `${hours} h`;
     if (current != null) pts.push([now, current]);
-    this.querySelector(".sh-spark").innerHTML = sparkSvg(pts, target, t0, now);
-    // pre tooltip: surove 5-min body (nie vyhladene), aktualna hodnota a mierka grafu
-    const raw = (st.raw || []).filter((p) => p.t >= t0);
-    if (current != null) raw.push({ t: now, v: current, lo: null, hi: null, now: true });
-    this._spark = { raw, t0, t1: now, target, scale: sparkScale(pts, target) };
+    // pozadovana teplota v case (schody); posledny usek konci aktualnym cielom
+    const tgts = (st.targets || []).filter(([t]) => t >= t0);
+    if (target != null) tgts.push([now, target]);
+    this.querySelector(".sh-spark").innerHTML = sparkSvg(pts, tgts, t0, now);
+    // pre tooltip: 5-min body, k nim ciel platny v tom case, aktualna hodnota a mierka grafu
+    const raw = pts.map(([t, v], k) => ({ t, v, tg: targetAt(tgts, t), now: k === pts.length - 1 && current != null }));
+    this._spark = { raw, t0, t1: now, scale: sparkScale(pts, tgts) };
     if (this._tipFrac != null) this._showTip(this._tipFrac);
   }
 
@@ -2028,10 +2020,7 @@ class SmartHeatingCard extends HTMLElement {
     const d = new Date(p.t);
     const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
     let html = `<span class="sh-tip-s">${esc(p.now ? this._t("now") : time)}</span> <b>${esc(fmtNum(p.v, lang))}°</b>`;
-    if (p.lo != null && p.hi != null && p.hi - p.lo >= 0.1) {
-      html += `<br><span class="sh-tip-s">${esc(fmtNum(p.lo, lang))}–${esc(fmtNum(p.hi, lang))}°</span>`;
-    }
-    if (sp.target != null) html += `<br><span class="sh-tip-g">${esc(this._t("tip_target", { t: fmtNum(sp.target, lang) }))}</span>`;
+    if (p.tg != null) html += `<br><span class="sh-tip-g">${esc(this._t("tip_target", { t: fmtNum(p.tg, lang) }))}</span>`;
     if (tip._shHtml !== html) { tip.innerHTML = html; tip._shHtml = html; }
     const pct = Math.min(100, Math.max(0, fx * 100));
     cur.style.left = `${pct}%`;
@@ -2196,16 +2185,15 @@ class SmartHeatingCard extends HTMLElement {
       </div>`;
   }
 
-  /** Co sa usporne funkcie naucili pre tuto izbu (prekmit, chladnutie, dalsia VT). */
+  /** Co sa usporne funkcie naucili pre tuto izbu (chladnutie, dalsia VT). */
   _ecoInfoRow() {
     const st = this._hass.states[eid(this._zoneId, "sensor", "stav")];
     const u = (st && st.attributes && st.attributes.uspory) || null;
     if (!u) return "";
     const lang = this._lang;
     const parts = [];
-    if (u.prekmit != null) parts.push(this._t("eco_info_overshoot", { v: fmtNum(u.prekmit, lang), n: u.dobehy || 0 }));
-    else parts.push(this._t("eco_info_learning", { n: Math.min(3, u.dobehy || 0) }));
     if (u.chladnutie_c_h != null) parts.push(this._t("eco_info_cool", { v: fmtNum(u.chladnutie_c_h, lang, 2) }));
+    else parts.push(this._t("eco_info_learning", { n: Math.min(3, u.dobehy || 0) }));
     if (u.dobeh_min != null) parts.push(this._t("eco_info_stop", { m: u.dobeh_min }));
     if (u.hdo_dalsi_vt) {
       const d = new Date(u.hdo_dalsi_vt);
@@ -2384,36 +2372,10 @@ class SmartHeatingCard extends HTMLElement {
   }
 }
 
-/** Zhrnie body do max. 'max' skupin (priemer casu aj hodnoty). */
-function downsample(points, max) {
-  if (points.length <= max) return points;
-  const size = points.length / max;
-  const out = [];
-  for (let i = 0; i < max; i++) {
-    const chunk = points.slice(Math.floor(i * size), Math.floor((i + 1) * size));
-    if (!chunk.length) continue;
-    out.push([
-      chunk.reduce((a, p) => a + p[0], 0) / chunk.length,
-      chunk.reduce((a, p) => a + p[1], 0) / chunk.length,
-    ]);
-  }
-  return out;
-}
-
-/** Kĺzavý priemer cez 3 body - zjemni schodiky zo senzorov s krokom 0,5 °C. */
-function smooth(points) {
-  if (points.length < 3) return points;
-  return points.map(([t, v], i) => {
-    if (i === 0 || i === points.length - 1) return [t, v];
-    return [t, (points[i - 1][1] + v + points[i + 1][1]) / 3];
-  });
-}
-
 /** Mierka osi Y grafu 24 h (spolocna pre kreslenie aj kurzor tooltipu). */
-function sparkScale(points, target) {
+function sparkScale(points, targets) {
   const H = 46;
-  const values = points.map((p) => p[1]);
-  if (target != null) values.push(target);
+  const values = points.map((p) => p[1]).concat((targets || []).map((p) => p[1]));
   if (!values.length) return null;
   let lo = Math.min(...values) - 0.3;
   let hi = Math.max(...values) + 0.3;
@@ -2425,6 +2387,16 @@ function sparkScale(points, target) {
   return { H, lo, hi, y: (v) => H - 3 - ((v - lo) / (hi - lo)) * (H - 6) };
 }
 
+/** Pozadovana teplota platna v case t (posledny bod pred t; pole [t, v] zoradene). */
+function targetAt(targets, t) {
+  let v = null;
+  for (const [tt, tv] of targets || []) {
+    if (tt > t) break;
+    v = tv;
+  }
+  return v;
+}
+
 /** Bod najblizsie k casu t (pole {t, v, ...} zoradene podla casu). */
 function nearestPoint(points, t) {
   if (!points || !points.length) return null;
@@ -2433,24 +2405,32 @@ function nearestPoint(points, t) {
   return best;
 }
 
-function sparkSvg(points, target, t0, t1) {
+/** Graf 24 h: skutocna teplota (plna ciara) a pozadovana teplota v case (prerusovane schody). */
+function sparkSvg(points, targets, t0, t1) {
   const W = 260;
   const H = 46;
-  const sc = sparkScale(points, target);
+  const sc = sparkScale(points, targets);
   if (!sc) return "";
   const x = (t) => ((t - t0) / (t1 - t0)) * W;
   const y = sc.y;
   let out = "";
-  if (target != null) {
-    const ty = y(target).toFixed(1);
-    out += `<line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="var(--sh-ok)" stroke-width="1.2" stroke-dasharray="3 4" opacity=".8" vector-effect="non-scaling-stroke"/>`;
+  const tg = targets || [];
+  if (tg.length) {
+    // jediny bod (senzor pozadovanej teploty este nema historiu): len aktualny ciel
+    let d = tg.length === 1
+      ? `M0 ${y(tg[0][1]).toFixed(1)} L${W} ${y(tg[0][1]).toFixed(1)}`
+      : `M${x(tg[0][0]).toFixed(1)} ${y(tg[0][1]).toFixed(1)}`;
+    for (let k = 1; k < tg.length; k++) {
+      d += ` H${x(tg[k][0]).toFixed(1)} V${y(tg[k][1]).toFixed(1)}`;
+    }
+    out += `<path class="sh-spark-t" d="${d}" fill="none" stroke="var(--sh-ok)" stroke-width="1.4" stroke-dasharray="3 3" opacity=".9" vector-effect="non-scaling-stroke"/>`;
   }
   if (points.length >= 2) {
     const d = points.map(([t, v], k) => `${k ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
     const first = x(points[0][0]).toFixed(1);
     const last = x(points[points.length - 1][0]).toFixed(1);
     out += `<path d="${d} L${last} ${H} L${first} ${H} Z" fill="currentColor" opacity=".10"/>`;
-    out += `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+    out += `<path class="sh-spark-a" d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
   }
   if (points.length) {
     const [lt, lv] = points[points.length - 1];
@@ -2593,6 +2573,7 @@ class SmartHeatingOverview extends HTMLElement {
       ...this._zoneEntities("manual_presence_entities"),
       ...this._zoneEntities("tariff_entity"),
       ...this._zoneEntities("pv_surplus_entity"),
+      ...this._zoneEntities("fireplace_entity"),
     );
     for (const tile of this._config.tiles || []) {
       if (tile && typeof tile === "object") {
@@ -2643,6 +2624,13 @@ class SmartHeatingOverview extends HTMLElement {
       .sho-statsbtn svg { width: 17px; height: 17px; }
       .sho-statsbtn[aria-expanded="true"] { background: rgba(124,108,240,.22); border-color: var(--primary-color, #7c6cf0); }
       .sho-stats { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 18px; }
+      .sho-comebtn { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; min-height: 40px; width: 100%;
+        border-radius: 10px; border: 1px solid rgba(255,138,61,.55); background: rgba(255,138,61,.14); color: var(--sh-txt); font: inherit;
+        font-size: 13.5px; font-weight: 600; cursor: pointer; }
+      .sho-comebtn svg { width: 17px; height: 17px; color: var(--sh-heat); }
+      .sho-comebtn.on { background: rgba(255,138,61,.30); border-color: var(--sh-heat); }
+      .sho-comebtn:disabled { opacity: .45; cursor: default; background: none; border-color: var(--divider-color, #333); }
+      .sho-comebtn span { text-align: center; line-height: 1.25; padding: 4px 0; }
       .sho-btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
       .sho-btnrow .sho-statsbtn { margin-top: 0; }
       .sho-wubtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
@@ -2855,6 +2843,10 @@ class SmartHeatingOverview extends HTMLElement {
         if (e.target.closest(".sho-gear")) { if (this._statsOpen) this._toggleStats(); if (this._pvOpen) this._togglePv(); if (this._wuOpen) this._toggleWu(); this._toggleSettings(); }
         if (e.target.closest(".sho-statsbtn")) { if (this._pvOpen) this._togglePv(); if (this._wuOpen) this._toggleWu(); this._toggleStats(); }
         if (e.target.closest(".sho-wubtn")) this._toggleWu();
+        const come = e.target.closest(".sho-comebtn");
+        if (come && !come.disabled) {
+          this._hass.callService("smart_heating", come.dataset.on === "1" ? "coming_home_cancel" : "coming_home", {});
+        }
       });
       this.querySelector(".sho-wu").addEventListener("click", (e) => {
         const sw = e.target.closest("[data-wu-sw]");
@@ -3062,7 +3054,18 @@ class SmartHeatingOverview extends HTMLElement {
       }
       case "krb": {
         const c = n((z) => z.s.krb_override);
-        return { icon: "mdi:fireplace", label: this._t("ov_krb"), value: c ? this._t("ov_krb_on", { n: c }) : this._t("ov_krb_off"), cls: c ? "hot" : "" };
+        const status = c ? this._t("ov_krb_on", { n: c }) : this._t("ov_krb_off");
+        const ent = this._zoneEntities("fireplace_entity")[0];
+        const st = ent && this._hass.states[ent];
+        const t = st ? num(st.state) : null;
+        return {
+          icon: "mdi:fireplace",
+          label: this._t("ov_krb"),
+          value: t != null ? `${fmtNum(t, this._lang)} °C · ${status}` : status,
+          cls: c ? "hot" : "",
+          entity: ent || undefined,
+          tap: ent ? "more-info" : "none",
+        };
       }
       case "emergency": {
         const c = n((z) => z.s.emergency_active);
@@ -3183,9 +3186,23 @@ class SmartHeatingOverview extends HTMLElement {
         ? row("", this._t("ov_power_now"), fmtPower(sumPowerW(this._hass, this._allCons("power_entities")), this._lang)) : "") +
       (this._allCons("energy_entities").length
         ? row("", this._t("ov_energy_today"), fmtKwh(this._energyToday, this._lang)) : "") +
+      this._comeBtn(zones) +
       `<div class="sho-btnrow"><button type="button" class="sho-statsbtn" aria-expanded="${this._statsOpen ? "true" : "false"}">${mdiSvg("chart-bar")}<span>${esc(this._t("st_btn"))}</span></button>` +
       `<button type="button" class="sho-wubtn" aria-expanded="${this._wuOpen ? "true" : "false"}">${mdiSvg("home-thermometer")}<span>${esc(this._t("wu_btn"))}</span></button></div>` +
       `<button type="button" class="sho-gear" aria-expanded="${this._setOpen ? "true" : "false"}">${mdiSvg("cog")}<span>${esc(this._t("ov_settings"))}</span></button>`;
+  }
+
+  /** Tlacidlo "Zacat kurit": izby v Auto kuria, akoby niekto prichadzal domov. */
+  _comeBtn(zones) {
+    const until = zones.map((z) => z.s.prichod_tlacidlo_do).find(Boolean);
+    const d = until ? new Date(until) : null;
+    if (d && !isNaN(d) && d.getTime() > Date.now()) {
+      const t = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+      return `<button type="button" class="sho-comebtn on" data-on="1">${mdiSvg("home-thermometer")}<span>${esc(this._t("ov_come_on", { t }))}</span></button>`;
+    }
+    const persons = [...this._zoneEntities("presence_entities"), ...this._zoneEntities("manual_presence_entities")];
+    const home = persons.some((e) => this._isOn(e));
+    return `<button type="button" class="sho-comebtn" data-on="0"${home ? " disabled" : ""} title="${esc(this._t("ov_come_title"))}">${mdiSvg("home-thermometer")}<span>${esc(this._t(home ? "ov_come_home" : "ov_come"))}</span></button>`;
   }
 
   // -------------------------------------------------- nastavenia integracie (options flow)
@@ -3370,7 +3387,6 @@ class SmartHeatingOverview extends HTMLElement {
     const useSw = this._hass.states[eid(z.id, "switch", "vyuzi_fve_prebytok")];
     if (z.c.rezim === "Vypnute") return ["off", this._t("pv_z_off")];
     if (useSw && useSw.state === "off") return ["off", this._t("pv_z_off")];
-    if (s.fve_krb_podlaha) return ["heat", this._t("pv_z_krb_floor")];
     if (s.pv_active) {
       const cur = num(z.c.current_temperature);
       const t = num(s.fve_akumulacia_ciel), m = num(s.fve_akumulacia_max);

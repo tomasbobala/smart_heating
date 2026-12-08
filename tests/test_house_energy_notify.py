@@ -2,7 +2,6 @@
 from datetime import timedelta
 import logging
 
-import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry

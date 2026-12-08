@@ -35,8 +35,6 @@
           "eco_dobeh": "Úspory: optimálne vypnutie pred nocou (izba dobehne, naučené chladnutie)",
           "eco_dobeh_max": "Optimálne vypnutie: najviac o minút skôr",
           "eco_dobeh_pokles": "Optimálne vypnutie: dovolený pokles do začiatku noci (°C)",
-          "eco_prekmit": "Úspory: kompenzácia prekmitu (nižší setpoint podľa naučeného prekmitu)",
-          "eco_prekmit_max": "Kompenzácia prekmitu: najviac (°C)",
           "eco_hdo": "Úspory: predhrev v NT pred blokom VT (naučené časy HDO)",
           "eco_hdo_minuty": "Predhrev HDO: minút pred VT",
           "eco_hdo_plus": "Predhrev HDO: zvýšiť cieľ o (°C)",
@@ -50,9 +48,7 @@
           "eco_prichod": "Úspory: komfort vopred, keď sa niekto blíži domov (GPS)",
           "eco_prichod_km": "Príchod domov: vzdialenosť (km)",
           "eco_mraz_mierny": "Úspory: vonku pod hranicou Min + X namiesto komfortu",
-          "eco_mraz_plus": "Mierny útlm v mraze: Min + (°C)",
-          "eco_pocitova": "Úspory: nižší cieľ, keď je pocitovo teplejšie (vlhkosť)",
-          "eco_pocitova_max": "Pocitová teplota: najviac (°C)"
+          "eco_mraz_plus": "Mierny útlm v mraze: Min + (°C)"
         }
       }
     },
@@ -134,8 +130,6 @@
           "eco_dobeh": "Úspory: optimálne vypnutie pred nocou (izba dobehne, naučené chladnutie)",
           "eco_dobeh_max": "Optimálne vypnutie: najviac o minút skôr",
           "eco_dobeh_pokles": "Optimálne vypnutie: dovolený pokles do začiatku noci (°C)",
-          "eco_prekmit": "Úspory: kompenzácia prekmitu (nižší setpoint podľa naučeného prekmitu)",
-          "eco_prekmit_max": "Kompenzácia prekmitu: najviac (°C)",
           "eco_hdo": "Úspory: predhrev v NT pred blokom VT (naučené časy HDO)",
           "eco_hdo_minuty": "Predhrev HDO: minút pred VT",
           "eco_hdo_plus": "Predhrev HDO: zvýšiť cieľ o (°C)",
@@ -149,9 +143,7 @@
           "eco_prichod": "Úspory: komfort vopred, keď sa niekto blíži domov (GPS)",
           "eco_prichod_km": "Príchod domov: vzdialenosť (km)",
           "eco_mraz_mierny": "Úspory: vonku pod hranicou Min + X namiesto komfortu",
-          "eco_mraz_plus": "Mierny útlm v mraze: Min + (°C)",
-          "eco_pocitova": "Úspory: nižší cieľ, keď je pocitovo teplejšie (vlhkosť)",
-          "eco_pocitova_max": "Pocitová teplota: najviac (°C)"
+          "eco_mraz_plus": "Mierny útlm v mraze: Min + (°C)"
         },
         "description": "Smart Heating verzia {version}"
       },
@@ -360,16 +352,26 @@
           "description": "Interné ID zóny alebo climate entita zóny."
         }
       }
+    },
+    "coming_home": {
+      "name": "Začať kúriť (príchod domov)",
+      "description": "Izby v režime Auto sa správajú, akoby niekto prichádzal domov (komfort), kým niekto nepríde alebo neuplynie čas.",
+      "fields": {
+        "minutes": {
+          "name": "Minúty",
+          "description": "Najdlhšie ako dlho (predvolene 120)."
+        }
+      }
+    },
+    "coming_home_cancel": {
+      "name": "Zrušiť príchod domov",
+      "description": "Ukončí Začať kúriť, izby sa vrátia k rozvrhu."
     }
   },
   "issues": {
     "pv_soc_no_gap": {
       "title": "Kaskáda FVE: štart SOC nie je nad stop SOC",
       "description": "Štart SOC batérie ({start} %) nie je vyšší ako stop SOC ({stop} %). Keď batéria kolíše okolo tejto hodnoty, kúrenie z FVE sa stále zapína a vypína (relé termostatov cvakajú). Nastav stop SOC aspoň o 5 % nižšie v Smart Heating → Konfigurovať → Globálne nastavenia."
-    },
-    "krb_pv_conflict": {
-      "title": "{zone}: akumulácia z FVE nad hranicou krbu",
-      "description": "Senzor krbu je v izbe {zone} a hranica krbu je {threshold} °C, ale akumulácia z FVE môže izbu ohriať až na {max} °C. Počas prebytku sa krb ignoruje, ale izby, ktoré z prebytku nekúria, sa vypnú a po skončení prebytku sa teplá izba vyhodnotí ako horiaci krb, kým neklesne pod hranicu. Zníž max. teplotu z FVE v tejto izbe pod {threshold} °C (karta izby → nastavenia → Teploty)."
     }
   }
 }

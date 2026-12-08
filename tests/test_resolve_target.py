@@ -7,7 +7,6 @@ from custom_components.smart_heating.const import (
     MODE_AUTO,
     MODE_DEN,
     MODE_MIN,
-    MODE_MRAZ,
     MODE_NOC,
     MODE_VYPNUTE,
 )

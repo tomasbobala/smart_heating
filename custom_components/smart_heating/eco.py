@@ -1,8 +1,7 @@
 """Usporne funkcie - ciste vypocty bez Home Assistanta (lahko testovatelne).
 
-- dobeh (coast): po vypnuti kurenia izba este chvilu hreje (prekmit nad setpoint)
-  a potom chladne. Z toho sa uci prekmit (kompenzacia setpointu) a rychlost
-  chladnutia (optimalne vypnutie pred nocou);
+- dobeh (coast): po vypnuti kurenia izba este chvilu hreje a potom chladne.
+  Z toho sa uci rychlost chladnutia (optimalne vypnutie pred nocou);
 - HDO: casy, kedy tarifa prechadza z NT do VT (ucene z prechodov tarifnej entity);
 - predpoved pocasia: slnecny den (FVE pokryje kurenie) a mraz v najblizsich hodinach;
 - vzdialenost osob od domu (prichod).
@@ -16,7 +15,6 @@ COAST_KEEP = 30              # poslednych N dobehov na zonu
 COAST_MAX_HOURS = 4.0        # dlhsie sledovanie nema zmysel (zmena rozvrhu, pocasie)
 COAST_MIN_MINUTES = 20       # kratsi dobeh nie je pouzitelny
 COAST_MIN_SAMPLES = 3        # najmenej dobehov pre ucenie
-COAST_STOP_TOL = 0.5         # kurenie sa vypinalo pri ciele (nie tarifou / rucne)
 COOL_MIN_HOURS = 0.5         # najkratsi usek chladnutia
 COOL_MIN_DROP = 0.2          # najmensi pokles, ktory sa da merat
 OUTDOOR_BAND = 5.0           # rychlost chladnutia z dobehov pri podobnej vonkajsej teplote
@@ -50,14 +48,12 @@ def coast_update(run: dict, now: datetime, temp: float) -> None:
 
 
 def coast_finish(run: dict) -> dict | None:
-    """Zaznam dobehu: prekmit nad setpoint a rychlost chladnutia (°C/h) po vrchole.
-    None, ked dobeh nie je pouzitelny (prilis kratky, kurenie sa nevypinalo pri ciele)."""
+    """Zaznam dobehu: rychlost chladnutia (°C/h) po vrchole.
+    None, ked dobeh nie je pouzitelny (prilis kratky alebo nebolo co merat)."""
     minutes = (run["last_at"] - run["start"]).total_seconds() / 60
     if minutes < COAST_MIN_MINUTES:
         return None
     record: dict = {"start": run["start"].isoformat(), "outdoor": run.get("outdoor")}
-    if run["temp0"] >= run["setpoint"] - COAST_STOP_TOL:
-        record["overshoot"] = round(max(0.0, run["peak"] - run["setpoint"]), 2)
     hours = (run["last_at"] - run["peak_at"]).total_seconds() / 3600
     drop = run["peak"] - run["last"]
     if hours >= COOL_MIN_HOURS and drop >= COOL_MIN_DROP:
@@ -65,12 +61,18 @@ def coast_finish(run: dict) -> dict | None:
     return record if len(record) > 2 else None
 
 
-def overshoot_offset(records: list[dict], max_offset: float) -> float | None:
-    """Median prekmitu (°C), orezany na max_offset; None pri malo datach."""
-    vals = [r["overshoot"] for r in records if r.get("overshoot") is not None]
-    if len(vals) < COAST_MIN_SAMPLES:
-        return None
-    return round(min(max_offset, median(vals)), 1)
+def strip_overshoot(coast: dict) -> dict:
+    """0.29.0b5: kompenzacia prekmitu je zrusena. Zo starych zaznamov odstrani
+    'overshoot' (bol nameraný chybne) a zahodi zaznamy, kde nic ine nezostalo."""
+    out: dict = {}
+    for zone_id, rows in (coast or {}).items():
+        kept = []
+        for r in rows or []:
+            r = {k: v for k, v in r.items() if k != "overshoot"}
+            if r.get("cool_rate"):
+                kept.append(r)
+        out[zone_id] = kept
+    return out
 
 
 def cooling_rate(records: list[dict], outdoor) -> float | None:

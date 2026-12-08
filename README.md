@@ -44,6 +44,7 @@ zone has its own rules but shares common global settings.
 ## Contents
 
 - [Heat now (boost)](#heat-now-boost)
+- [Start heating (coming home)](#start-heating-coming-home)
 - [Savings](#savings)
 - [Features](#features)
 - [Architecture](#architecture)
@@ -91,6 +92,26 @@ shows target and end, "+1 h" and "End boost". For automations and the phone:
 `temperature`, `minutes` or `until_next_block`, `override_tariff`, `add`) and
 `smart_heating.boost_cancel`.
 
+## Start heating (coming home)
+
+The **Start heating** button in the top panel (overview card) behaves as if
+someone were coming home: all rooms in **Auto** switch to comfort (Day/Night by
+time) even though nobody is home. It lasts until someone really arrives (a
+person `home` or Guests on), at most 2 h. Meanwhile the button shows "Coming
+home till HH:MM · Cancel". While someone is home the button is disabled (rooms
+already heat by presence). It does not depend on the savings functions. It
+respects the tariff, floor protection and the fireplace; use Boost to heat right
+away and through the tariff.
+
+For automations and the mobile app: `smart_heating.coming_home` (`minutes`
+15-720, default 120) and `smart_heating.coming_home_cancel`.
+
+```yaml
+action: smart_heating.coming_home
+data:
+  minutes: 90
+```
+
 ## Savings
 
 Switched on in Global settings (or in the overview card, group **Savings**);
@@ -102,14 +123,12 @@ frost protection always apply. What applies now and what was learned is in the
 | Feature | What it does | Settings |
 |---|---|---|
 | Optimal stop before night | Daytime comfort ends earlier; the room cools by at most the allowed drop by the start of night. Cooling rate learned from coasts. | `eco_dobeh`, `eco_dobeh_max`, `eco_dobeh_pokles` |
-| Overshoot compensation | Learns how far the temperature overshoots after switching off and sends a setpoint lower by that. | `eco_prekmit`, `eco_prekmit_max` |
 | Pre-heat before high tariff (HDO) | Learns high-tariff start times from the tariff entity; raises the target before them so the floor stores heat at the low rate. | `eco_hdo`, `eco_hdo_minuty`, `eco_hdo_plus` |
 | Sunny day | With a sunny hourly forecast it heats less in the morning; solar supplies the heat. | `eco_weather_entity`, `eco_slnko`, `eco_slnko_znizenie`, `eco_slnko_do`, `eco_slnko_oblacnost` |
 | Forecast frost | Dynamic pre-heat uses the lowest temperature in the next 12 h. | `eco_mraz` (on by default, needs a weather entity) |
 | Nobody home | When all people of the zones are away longer, no pre-heating and no comfort in frost. | `eco_nepritomnost`, `eco_nepritomnost_minuty` |
 | Coming home | A person with GPS approaches and is closer than the distance → their rooms heat to comfort. | `eco_prichod`, `eco_prichod_km` |
 | Mild setback in frost | Below the outdoor threshold an empty room keeps Min + X instead of full comfort. | `eco_mraz_mierny`, `eco_mraz_plus` |
-| Felt temperature | With higher humidity (feels warmer) it lowers the target. | `eco_pocitova`, `eco_pocitova_max` |
 
 ## Features
 
@@ -374,8 +393,16 @@ target is raised by `pv_acc_step` (default 1 °C) - up to the zone's **max.
 temperature from surplus** (`number.*_fve_max_teplota`, default 24 °C). When
 the surplus ends the target returns to normal. Switch `switch.*_fve_akumulacia`
 turns it off; everything is editable on the cards. In an AC zone the AC heats
-first; when the fireplace area reaches the fireplace threshold the AC stops and
-the floor keeps storing heat up to the max. floor temperature.
+first, the floor is the backup.
+
+While heating from the surplus the fireplace is ignored. Solar heat is not
+treated as a burning fireplace **after the surplus ends** either: the
+integration remembers the highest fireplace temperature during the surplus and
+the fireplace stops zones only once the temperature rises at least 1 °C above
+that peak (a fire was really lit), or normally again once the room cools below
+the fireplace threshold minus hysteresis. If the fireplace was already burning
+when the surplus started, nothing changes. So the solar max. temperature does
+not need to be below the fireplace threshold.
 
 ### Humidity (monitoring only)
 
@@ -566,7 +593,7 @@ settings.
 | `number..._boost_hodiny` | Boost duration |
 | `number..._ac_priorita_rozdiel` / `_ac_priorita_minuty` | **`floor_ac` only**: when the floor kicks in as backup |
 | `number..._ac_setpoint_teplota` | **`floor_ac` only**: the AC's physical setpoint when heating (with ext. thermometer) |
-| `number..._ac_hysterezia` | **`floor_ac` only**: hysteresis for turning the AC on/off (heating and cooling) |
+| `number..._ac_hysterezia` | **`floor_ac` only**: hysteresis for turning the AC on/off (heating and cooling); with a fixed AC setpoint the AC also runs and pauses at least 10 min |
 | `number..._teplota_chladenie` | **`floor_ac` only**: cooling target/setpoint |
 | `number..._bateria_hranica_chladenie` | **`floor_ac` only**: min. battery SOC % for cooling |
 | `number..._vonkajsia_hranica_chladenie` | **`floor_ac` only**: threshold for the Auto season |
@@ -578,6 +605,7 @@ settings.
 | `button..._boost` | trigger Boost immediately |
 | `binary_sensor.smart_heating_<id>_v_chode` | on while the zone is actually heating or cooling (`action` attribute: heating / cooling / idle / off) - cheap history for the overview card, usable in `history_stats` |
 | `sensor..._stav` | the diagnostic reason for the current decision + attributes (`heating_allowed`, `season`, `release_control`, `zdroj_kurenia`, `tariff_blocked`, `floor_override`, `krb_override`, `emergency_active`, `pv_active`, `boost_active`, `outdoor_temperature`, `cold_outdoor_active`, plus `outdoor_entity`, `presence_entities`, `manual_presence_entities` for the overview card) |
+| `sensor..._ciel` | zone target temperature (`state_class: measurement`, statistics for the card's 24 h chart) |
 
 ---
 
@@ -594,11 +622,13 @@ One card = one zone:
   (orange, pulsing) / Not heating / Cooling / Off. The state comes from what
   is actually running (the device's own `hvac_action` when it reports one),
   not just from heating being allowed
-- **Big current temperature** and next to it a **24 h chart** with the target
-  drawn as a dashed line, plus min · avg · max for the last 24 h. The data
-  comes from Home Assistant's own 5-minute statistics of the zone temperature
-  sensor (`sensor.smart_heating_<id>_teplota`), so loading it is cheap. Keep
-  that sensor in the recorder; the chart fills up over the first day.
+- **Big current temperature** and next to it a **24 h chart**: the actual
+  temperature (solid line) and the target that applied at that time (dashed
+  steps). The tooltip shows the time, actual and target temperature. The data
+  comes from Home Assistant's own 5-minute statistics of the zone sensors
+  `sensor.smart_heating_<id>_teplota` and `sensor.smart_heating_<id>_ciel`, so
+  loading it is cheap. Keep these sensors in the recorder; the chart fills up
+  over the first day.
   Clicking the temperature opens its history
 - **Deviation chip** - `on target` (within ±0.5 °C), `+1.0° above`,
   `−1.6° below` - and the floor temperature
@@ -632,13 +662,16 @@ the outside sensor and presence entities come from the integration:
   (who is home, from the zones' presence entities), `guests` (manual presence),
   `pv`
   (solar surplus in use), `tariff` (tariff blocks heating), `krb` (fireplace
-  stops zones), `emergency`, `boost`; plus any of your own entities. Emergency
+  temperature and whether it stops zones; tap opens the sensor history),
+  `emergency`, `boost`; plus any of your own entities. Emergency
   protection and Boost appear automatically while active. Tapping a Guests
   tile or an `input_boolean` / `switch` / `light` / `fan` tile toggles it,
   other tiles open the more-info dialog (per tile: `tap_action: more-info |
   toggle | none`)
 - **Summary** - rooms on target / above / below, and how long the house heated
   today (time when at least one zone was heating)
+- **Start heating** - rooms heat as if someone were coming home (see
+  [Start heating](#start-heating-coming-home))
 
 ```yaml
 type: custom:smart-heating-overview
@@ -700,6 +733,11 @@ sensor in Global settings, and set the zone's Season to `Auto` or `Cooling`.
 Assign an **External thermometer** to the zone (a real thermometer in the
 room). The system uses it instead of the AC's sensor from then on, including
 for the on/off hysteresis logic.
+
+### "I'm heading home, start heating"
+
+Press **Start heating** in the top panel (or call `smart_heating.coming_home`,
+e.g. from a mobile automation). Rooms in Auto switch to comfort until you arrive.
 
 ### "I'm heading home, I want it warm even during a high tariff"
 

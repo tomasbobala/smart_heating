@@ -191,7 +191,7 @@ async def test_floor_ac_krb_ignored_ac_keeps_heating_from_pv(hass):
     c = _coord(hass, zone_type="floor_ac")
     c.data = c._compute()
     z = c.data["zones"][Z]
-    assert z["pv_active"] and z["heating_allowed"] and not z["pv_krb_floor"] and z["pv_krb_ignored"]
+    assert z["pv_active"] and z["heating_allowed"] and "pv_krb_floor" not in z and z["pv_krb_ignored"]
     calls, z = await _apply(c)
     assert any(e == "climate.ac" and m == "heat" for e, m, _ in calls)
     assert ("climate.floor", "off", None) in calls      # podlaha ako pri beznej akumulacii

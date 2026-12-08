@@ -2,7 +2,7 @@
 kaskada so senzormi v kW, upozornenia na konflikty nastaveni, upratanie nastaveni."""
 from datetime import timedelta
 
-from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
@@ -142,39 +142,40 @@ async def test_issue_soc_without_gap(hass):
     assert _issues(hass) == set()
 
 
-async def test_issue_krb_pv_conflict_via_same_device(hass):
-    """Senzor krbu a vlhkomer izby su na jednom zariadeni (Sonoff v obyvacke)."""
-    c = make(hass, zones=("a", "b"), fireplace_temp_entity="sensor.sonoff_t", krb_threshold=25)
-    zones = dict(c.entry.options["zones"])
-    zones["a"] = {**zones["a"], "humidity_entity": "sensor.sonoff_h"}
-    hass.config_entries.async_update_entry(c.entry, options={**c.entry.options, "zones": zones})
-    dev = dr.async_get(hass).async_get_or_create(config_entry_id=c.entry.entry_id, identifiers={("x", "sonoff")})
-    reg = er.async_get(hass)
-    for uid, eid in (("t", "sensor.sonoff_t"), ("h", "sensor.sonoff_h")):
-        reg.async_get_or_create("sensor", "mqtt", uid, suggested_object_id=eid.split(".")[1], device_id=dev.id)
-    hass.states.async_set("switch.smart_heating_b_reaguj_na_krb", "on")
-    hass.states.async_set("number.smart_heating_a_fve_max_teplota", "26")
-    c._update_config_issues()
-    assert _issues(hass) == {"krb_pv_conflict_a"}
-    issue = ir.async_get(hass).async_get_issue(DOMAIN, "krb_pv_conflict_a")
-    assert issue.translation_placeholders == {"zone": "A", "max": "26", "threshold": "25"}
-
-    hass.states.async_set("number.smart_heating_a_fve_max_teplota", "24")   # hranica krbu ostava 25
-    c._update_config_issues()
-    assert _issues(hass) == set()
-
-
-async def test_no_krb_issue_when_no_zone_reacts(hass):
+async def test_no_krb_pv_issue_and_old_one_is_removed(hass):
+    """0.29.0b5: upozornenie 'akumulacia z FVE nad hranicou krbu' je zrusene - teplo
+    z FVE sa po prebytku neberie ako horiaci krb (pozri _krb_after_pv). Stare
+    upozornenie z registra sa pri prvom prepocte odstrani."""
     c = make(hass, zones=("a",), fireplace_temp_entity="sensor.krb", krb_threshold=25)
     zones = {"a": {**c.entry.options["zones"]["a"], "external_temp_entity": "sensor.krb"}}
     hass.config_entries.async_update_entry(c.entry, options={**c.entry.options, "zones": zones})
     hass.states.async_set("number.smart_heating_a_fve_max_teplota", "26")
-    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "off")
+    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "on")
+    ir.async_create_issue(hass, DOMAIN, "krb_pv_conflict_a", is_fixable=False,
+                          severity=ir.IssueSeverity.WARNING, translation_key="krb_pv_conflict")
     c._update_config_issues()
     assert _issues(hass) == set()
-    hass.states.async_set("switch.smart_heating_a_reaguj_na_krb", "on")
-    c._update_config_issues()
-    assert _issues(hass) == {"krb_pv_conflict_a"}
+
+
+async def test_krb_after_pv_ignores_solar_heat(hass):
+    c = make(hass, zones=("a",), fireplace_temp_entity="sensor.krb", krb_threshold=25, krb_hysterezia=1)
+    f = c._krb_after_pv
+    assert f(22.0, 25, True) == 25                 # prebytok: izba sa nahrieva z FVE
+    assert f(26.0, 25, True) == 25                 # vrchol 26
+    assert f(26.0, 24, False) == 27.0              # po prebytku: krb az pri 27 (vrchol + 1)
+    assert f(25.5, 24, False) == 27.0              # chladne - stale nie krb
+    assert f(27.2, 24, False) == 24                # naozaj sa zakurilo -> krb plati
+    assert f(26.0, 24, False) == 24                # sledovanie skoncilo
+    # izba vychladla pod hranicu - hysterezu -> sledovanie konci
+    assert f(23.0, 25, True) == 25
+    assert f(23.9, 25, False) == 25
+    assert c._global_rt["krb_pv_peak"] is None
+
+
+async def test_krb_burning_before_pv_still_counts(hass):
+    c = make(hass, zones=("a",), fireplace_temp_entity="sensor.krb", krb_threshold=25, krb_hysterezia=1)
+    assert c._krb_after_pv(28.0, 24, True) == 24   # krb horel uz pri zaciatku prebytku
+    assert c._krb_after_pv(27.0, 24, False) == 24  # po prebytku krb dalej vypina
 
 
 # ------------------------------------------------ 5. upratanie nastaveni

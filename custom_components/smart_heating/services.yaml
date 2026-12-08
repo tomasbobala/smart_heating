@@ -70,3 +70,13 @@ boost_cancel:
       required: true
       selector:
         text:
+coming_home:
+  fields:
+    minutes:
+      selector:
+        number:
+          min: 15
+          max: 720
+          step: 15
+          unit_of_measurement: min
+coming_home_cancel:
