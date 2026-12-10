@@ -2125,9 +2125,58 @@ test("settings: manual takeover group, guide opens the matching article, languag
   set.querySelector('[data-help-lang="en"]').click();
   open = set.querySelector("details.sho-hlp[open] summary");
   assert.strictEqual(open.textContent, "Manual takeover");
-  assert.strictEqual(set.querySelectorAll("details.sho-hlp").length, 10);  // + clanok Uspory (0.29.0b3)
+  assert.strictEqual(set.querySelectorAll("details.sho-hlp").length, 16);  // 2026.12.02: uvod, prichod, vseobecne, chladenie, predkurenie, notifikacie
+  // odkaz na navod na GitHube podla jazyka navodu
+  let gh = set.querySelector("a.sho-gh");
+  assert.match(gh.getAttribute("href"), /README\.md#getting-started-step-by-step$/);
+  assert.strictEqual(gh.getAttribute("target"), "_blank");
+  set.querySelector('[data-help-lang="sk"]').click();
+  gh = set.querySelector("a.sho-gh");
+  assert.match(gh.getAttribute("href"), /README\.sk\.md#ako-za%C4%8Da%C5%A5-krok-za-krokom$/);
+  assert.match(gh.textContent, /Celý návod na GitHube/);
+  // klik na odkaz nezatvori nastavenia (nie je to "Vsetky nastavenia")
+  gh.click();
+  assert.ok(set.querySelector("details.sho-hlp"), "help still open after GitHub link click");
   set.querySelector(".sho-help-back").click();
   assert.match(set.textContent, /Predvolená pauza/);
+  // tlacidlo Navod otvori uvodny clanok
+  set.querySelector(".sho-helpbtn").click();
+  assert.strictEqual(set.querySelector("details.sho-hlp[open] summary").textContent, "Ako to celé funguje");
+  set.querySelector(".sho-help-back").click();
+});
+
+test("guide: every settings group has its own article, SK and EN have the same articles", async () => {
+  const { hass } = settingsHass();
+  const base = hass.callApi;
+  hass.callApi = async (method, path, data) => {
+    const r = await base(method, path, data);
+    if (r.type === "form") {
+      r.data_schema.push(
+        { name: "krb_threshold", selector: { number: { min: 15, max: 40, step: 0.5, unit_of_measurement: "°C" } }, default: 25 },
+        { name: "preheat_max_lead", selector: { number: { min: 15, max: 240, step: 15, unit_of_measurement: "min" } }, default: 120 },
+        { name: "notify_tariff", selector: { boolean: {} }, default: true },
+      );
+    }
+    return r;
+  };
+  const card = renderOverview({}, hass);
+  card.querySelector(".sho-gear").click();
+  await tick();
+  const set = card.querySelector(".sho-set");
+  const keys = Array.from(set.querySelectorAll(".sho-q[data-help]")).map((b) => b.dataset.help);
+  assert.ok(keys.length > 0);
+  for (const k of keys) {
+    set.querySelector(`.sho-q[data-help="${k}"]`).click();
+    const open = set.querySelectorAll("details.sho-hlp[open]");
+    assert.strictEqual(open.length, 1, `article for ${k}`);
+    set.querySelector(".sho-help-back").click();
+  }
+  for (const k of ["general", "preheat", "notify"]) assert.ok(keys.includes(k), `group help ${k}`);
+  set.querySelector(".sho-helpbtn").click();
+  const sk = Array.from(set.querySelectorAll("details.sho-hlp summary")).length;
+  set.querySelector('[data-help-lang="en"]').click();
+  const en = Array.from(set.querySelectorAll("details.sho-hlp summary")).length;
+  assert.strictEqual(sk, en);
 });
 
 

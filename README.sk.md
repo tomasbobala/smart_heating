@@ -42,8 +42,191 @@ má vlastné pravidlá, ale zdieľa spoločné globálne nastavenia.
 
 ---
 
+## Ako začať (krok za krokom)
+
+Si v Home Assistante alebo v tejto integrácii nový? Táto časť ťa prevedie
+nastavením jednoduchými slovami. Podrobnosti ku každému kroku sú nižšie.
+
+### Čo inštaluješ
+
+Smart Heating tvoria **tri časti**, ktoré fungujú spolu:
+
+| Časť | Čo robí | Kde ju nájdeš |
+|---|---|---|
+| **Integrácia** | Mozog. Rozhoduje, ktorá izba kúri alebo chladí, a ovláda termostaty, klímy a relé. | Nastavenia → Zariadenia a služby → Smart Heating |
+| **Prehľadová karta** (`custom:smart-heating-overview`) | Jedna karta pre celý dom: vonkajšia teplota, kto je doma, FVE, tarifa, krb, tlačidlo **Začať kúriť**, **Štatistiky**, **Nábehy** a **nastavenia integrácie** so zabudovaným **Návodom**. | tvoj dashboard |
+| **Karta izby** (`custom:smart-heating-card`) | Jedna karta na izbu: teplota s grafom za 24 h, cieľ − / +, režim, **Boost**, **Vypnúť** a vlastné nastavenia izby (koliesko). | tvoj dashboard |
+
+Obe karty sú súčasťou integrácie – HACS ich nainštaluje a Home Assistant ich
+načíta sám. Nič nekopíruješ ani nepridávaš zdroje ručne.
+
+**Odporúčame pre Smart Heating samostatný dashboard.** Karty sú veľké a plné
+detailov, prehľadová karta potrebuje celú šírku a tvoj hlavný dashboard
+ostane ľahký a rýchly. V mobile ho otvoríš jedným ťuknutím z bočného panela.
+
+### Čo potrebuješ
+
+**Povinné**
+
+- Home Assistant 2024.12 alebo novší a [HACS](https://hacs.xyz/)
+- Pre každú izbu **termostat podlahového kúrenia** v Home Assistante
+  (`climate.*`) – každá zóna ho potrebuje. Izby s klímou majú navyše
+  **klimatizáciu** (`climate.*`), izby s radiátorom **relé radiátora**
+  (`switch.*`, `input_boolean.*` alebo `light.*`).
+
+**Voliteľné** – každé odomkne ďalšie funkcie, pridáš ich kedykoľvek neskôr:
+
+| Máš… | Získaš… |
+|---|---|
+| Senzor vonkajšej teploty | vynútené kúrenie v mraze, sezónu chladenia, štatistiky na stupeňodeň |
+| Osoby (`person.*`) s aplikáciou Home Assistant v mobile (GPS) | kúrenie podľa prítomnosti, útlm *Nikto doma*, predkúrenie pri *Príchode domov* |
+| Entitu tarify (napr. `input_boolean` alebo `binary_sensor`, zapnuté = kúrenie povolené / lacná tarifa) | nekúri sa v drahej tarife, predhrev pred ňou |
+| Teplotný senzor pri krbe | izby počkajú, kým kúri krb |
+| Senzory striedača FVE: výkon výroby, výkon siete, výkon batérie a % batérie | kúrenie z prebytku FVE (kaskáda), chladenie len z batérie |
+| Merač príkonu (W) a energie (kWh) pre každý zdroj kúrenia | spotreba na kartách, Štatistiky, týždenný report, kontrola meračov |
+| Entitu počasia (`weather.*`) | menej ranného kúrenia v slnečné dni, mráz z predpovede |
+| Ciele notifikácií (`notify.*`, napr. mobilná aplikácia) | upozornenia a týždenný report |
+
+### Krok 1 – Inštalácia
+
+1. Klikni na toto tlačidlo (alebo HACS → ⋮ → **Vlastné repozitáre** →
+   `https://github.com/tomasbobala/smart_heating`, kategória **Integrácia**):
+
+   [![Otvoriť v HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tomasbobala&repository=smart_heating&category=integration)
+2. V HACS daj **Stiahnuť**.
+3. **Reštartuj Home Assistant** (Nastavenia → Systém → ⏻ → Reštartovať).
+   Treba celý reštart, opätovné načítanie nestačí.
+
+### Krok 2 – Pridaj integráciu a nastavenia pre celý dom
+
+1. **Nastavenia → Zariadenia a služby → + Pridať integráciu → Smart Heating**.
+2. Vyplň, čo máš – všetko môže ostať prázdne a doplníš to neskôr:
+   - **Senzor vonkajšej teploty**
+   - **Entitu tarify** (zapnuté = kúrenie povolené)
+   - **Senzor teploty pri krbe** a **hranicu krbu** (napr. 25 °C)
+   - **Ciele notifikácií** – môžeš vybrať viac telefónov
+   - **FVE**: výkon výroby, výkon siete, výkon batérie, % batérie a dva
+     prepínače, ktoré hovoria, aké znamienko používa tvoj striedač pre
+     export a nabíjanie (pozri živé hodnoty v Nástroje pre vývojárov →
+     Stavy: je export záporný? je nabíjanie kladné?)
+3. Ulož. Neskôr to zmeníš v **Konfigurovať → Globálne nastavenia** alebo
+   väčšinu priamo v prehľadovej karte (⚙ **Nastavenia integrácie**).
+
+### Krok 3 – Pridaj izby (zóny)
+
+Jedna zóna = jedna izba. Na dlaždici Smart Heating klikni
+**Konfigurovať → Pridať zónu** a zopakuj to pre každú izbu:
+
+1. **Názov** – napr. *Obývačka*.
+2. **Typ zóny**:
+   - **Len podlahové kúrenie** – najčastejší prípad.
+   - **Najprv klíma + podlaha ako záloha** – kúri klíma (v lete aj chladí),
+     podlaha pomôže, len keď klíma nestíha.
+   - **Radiátor na vzduch + podlaha samostatne** – napr. kúpeľňa: radiátor
+     na relé drží teplý vzduch, podlaha si drží vlastné minimum.
+3. **Termostat podlahy** (`climate`) a **klímu** alebo **relé radiátora**,
+   ak ich typ potrebuje.
+4. **Osoby**, ktoré izbu používajú (`person.*`), a voliteľne **prepínač
+   návštevy** (`input_boolean`), ktorý sa ráta ako „niekto je doma“.
+5. Voliteľne: **senzor teploty podlahy** (chráni drevo či vinyl pred
+   prehriatím), **externý teplomer** (keď je senzor termostatu na zlom
+   mieste), **senzor vlhkosti** a **merače príkonu a energie** pre každý
+   zdroj.
+6. Ulož. Izba dostane vlastné entity s rozumnými predvolenými hodnotami
+   (Deň 21 °C, Noc 19 °C, …) – doladíš ich na karte izby.
+
+### Krok 4 – Vytvor samostatný dashboard
+
+1. **Nastavenia → Dashboardy → + Pridať dashboard → Nový dashboard od
+   začiatku**. Nazvi ho napr. *Kúrenie*, ikona `mdi:radiator`, nechaj
+   zapnuté *Zobraziť v bočnom paneli*.
+2. Otvor ho → ✏ **Upraviť** → zvoľ zobrazenie **Sekcie**.
+3. Pridaj **prehľadovú kartu**: + Pridať kartu → hľadaj *Smart Heating –
+   overview*. Jej sekciu roztiahni na celú šírku.
+4. Pridaj **kartu izby** pre každú izbu: + Pridať kartu → *Smart Heating* →
+   vyber izbu zo zoznamu. Žiadne ID netreba písať.
+
+Radšej YAML? ⋮ → **Editor surovej konfigurácie** a vlož toto (karty izieb
+je najľahšie pridať cez UI, ktoré `zone_id` doplní samo):
+
+```yaml
+views:
+  - title: Kúrenie
+    path: kurenie
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: custom:smart-heating-overview
+      - type: grid
+        cards:
+          - type: custom:smart-heating-card
+            zone_id: "xxxxxxxx"      # jedna sekcia na izbu
+```
+
+### Krok 5 – Dolaď nastavenia
+
+- **Pre celý dom**: v prehľadovej karte ťukni na ⚙ **Nastavenia
+  integrácie**. Uvidíš všetky nastavenia v skupinách (FVE prebytok, Úspory,
+  Dynamické predkúrenie, Notifikácie, …). Každá skupina má **?** s
+  vysvetlením a **Návod** otvorí celý zabudovaný návod.
+- **Pre izbu**: ťukni na koliesko na karte izby – teploty, rozvrh (kedy
+  začína Deň a Noc), prepínače (predkúrenie, krb, FVE), priorita FVE a
+  Boost.
+- **Úspory** sú predvolene vypnuté (zapnutý je len mráz z predpovede).
+  Zapni tie, ktoré chceš, v skupine Úspory; každá izba ich môže vypnúť.
+
+### Krok 6 – Over, že to funguje
+
+- Karta izby ukazuje **Kúri / Nekúri** a pod tým krátky **dôvod** (napr.
+  *Auto: nikto doma - útlm (Min)*). Keď sa ti niečo nezdá, dôvod zvyčajne
+  povie prečo.
+- Graf za 24 h sa naplní počas prvého dňa. **Nábehy** sa učia až po
+  niekoľkých kúreniach. **Štatistiky** potrebujú merače energie.
+- Poruchy (nedostupné zariadenie, izba nedosahuje cieľ) sa ukážu v
+  prehľadovej karte a ako notifikácie.
+
+### Pozri si skutočnú, funkčnú konfiguráciu
+
+[docs/example-config.sk.md](docs/example-config.sk.md) ukazuje autorov
+vlastný dom – šesť izieb, podlahové kúrenie, jedna klíma, krb, FVE s
+batériou a dvojtarifa – so všetkými nastaveniami, vysvetlením prečo sú
+takto, a YAML dashboardu.
+
+### Nechaj si to nastaviť s AI asistentom
+
+Ak používaš Clauda (alebo iného AI asistenta) s prístupom k tvojmu Home
+Assistantovi, môžeš mu vložiť tento prompt. Nastavenie len navrhne a pred
+každou zmenou sa spýta:
+
+```text
+Pomôž mi nastaviť integráciu Smart Heating (https://github.com/tomasbobala/smart_heating)
+v mojom Home Assistante. Najprv si prečítaj jej README.sk.md, hlavne časť „Ako začať",
+a ukážkovú konfiguráciu v docs/example-config.sk.md.
+
+1. Vypíš moje izby a ku každej climate entity (termostaty podlahy, klímy), relé,
+   senzory teploty, vlhkosti, príkonu (W) a energie (kWh), ktoré k nej patria.
+2. Nájdi entity pre celý dom: vonkajšia teplota, tarifa, teplota pri krbe, výkon
+   výroby FVE / siete / batérie a % batérie, počasie, osoby (person.*) a ciele
+   notifikácií. Pri senzoroch FVE pozri živé hodnoty a povedz mi, či je export do
+   siete záporný a nabíjanie batérie kladné.
+3. Navrhni globálne nastavenia a jednu zónu na izbu (názov, typ zóny, termostat,
+   klíma alebo radiátor, osoby, senzor podlahy, merače) ako tabuľku, s krátkym
+   dôvodom pri všetkom, čo nie je samozrejmé.
+4. Navrhni samostatný dashboard „Kúrenie" (zobrazenie Sekcie: hore prehľadová karta
+   na celú šírku, pod ňou jedna karta na izbu) ako YAML.
+
+Nič nemeň, kým to nepotvrdím. Potom ma krok za krokom preveď zadaním v
+Nastavenia → Zariadenia a služby → Smart Heating → Konfigurovať.
+```
+
+---
+
 ## Obsah
 
+- [Ako začať (krok za krokom)](#ako-začať-krok-za-krokom)
 - [Kúriť teraz (boost)](#kúriť-teraz-boost)
 - [Začať kúriť (príchod domov)](#začať-kúriť-príchod-domov)
 - [Úsporné funkcie](#úsporné-funkcie)

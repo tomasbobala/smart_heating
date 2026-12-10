@@ -285,12 +285,17 @@ class SmartHeatingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title="Smart Heating", data={}, options=options)
 
         schema = vol.Schema(_hub_schema_dict({}))
-        return self.async_show_form(step_id="user", data_schema=schema)
+        return self.async_show_form(step_id="user", data_schema=schema, description_placeholders=DOCS)
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: config_entries.ConfigEntry):
         return SmartHeatingOptionsFlow()
+
+
+DOCS_URL = "https://github.com/tomasbobala/smart_heating/blob/main/README.md#getting-started-step-by-step"
+DOCS_URL_SK = "https://github.com/tomasbobala/smart_heating/blob/main/README.sk.md#ako-za%C4%8Da%C5%A5-krok-za-krokom"
+DOCS = {"docs_url": DOCS_URL, "docs_url_sk": DOCS_URL_SK}
 
 
 class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
@@ -309,6 +314,7 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_menu(
             step_id="init",
             menu_options=["global", "number_ranges", "add_zone", "edit_zone", "remove_zone"],
+            description_placeholders=DOCS,
         )
 
     async def async_step_global(self, user_input=None):
@@ -329,7 +335,7 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
         except Exception:  # noqa: BLE001
             version = "?"
         return self.async_show_form(
-            step_id="global", data_schema=schema, description_placeholders={"version": version}
+            step_id="global", data_schema=schema, description_placeholders={"version": version, **DOCS}
         )
 
     async def async_step_number_ranges(self, user_input=None):
@@ -361,13 +367,14 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
             errors = self._validate_zone(zone)
             if errors:
                 return self.async_show_form(
-                    step_id="add_zone", data_schema=self._zone_schema(zone), errors=errors
+                    step_id="add_zone", data_schema=self._zone_schema(zone), errors=errors,
+                    description_placeholders=DOCS,
                 )
             zone_id = uuid.uuid4().hex[:8]
             self._zones[zone_id] = zone
             return self._save()
 
-        return self.async_show_form(step_id="add_zone", data_schema=self._zone_schema())
+        return self.async_show_form(step_id="add_zone", data_schema=self._zone_schema(), description_placeholders=DOCS)
 
     async def async_step_edit_zone(self, user_input=None):
         self._ensure_zones()
@@ -378,17 +385,18 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
             if user_input is not None:
                 self._editing_zone_id = user_input["zone_id"]
                 zone = self._zones[self._editing_zone_id]
-                return self.async_show_form(step_id="edit_zone", data_schema=self._zone_schema(zone))
+                return self.async_show_form(step_id="edit_zone", data_schema=self._zone_schema(zone), description_placeholders=DOCS)
             options = {zid: z[CONF_ZONE_NAME] for zid, z in self._zones.items()}
             schema = vol.Schema({vol.Required("zone_id"): vol.In(options)})
-            return self.async_show_form(step_id="edit_zone", data_schema=schema)
+            return self.async_show_form(step_id="edit_zone", data_schema=schema, description_placeholders=DOCS)
 
         old_zone = self._zones[self._editing_zone_id]
         updated = self._zone_from_input(user_input)
         errors = self._validate_zone(updated)
         if errors:
             return self.async_show_form(
-                step_id="edit_zone", data_schema=self._zone_schema(updated), errors=errors
+                step_id="edit_zone", data_schema=self._zone_schema(updated), errors=errors,
+                    description_placeholders=DOCS,
             )
         updated = self._merge_tunables(old_zone, updated)
         self._zones[self._editing_zone_id] = updated
@@ -416,11 +424,9 @@ class SmartHeatingOptionsFlow(config_entries.OptionsFlow):
                 CONF_ZONE_TYPE, default=zone.get(CONF_ZONE_TYPE, ZONE_TYPE_FLOOR)
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        {"value": ZONE_TYPE_FLOOR, "label": "Len podlaha"},
-                        {"value": ZONE_TYPE_FLOOR_AC, "label": "Klima prioritne + podlaha ako zaloha"},
-                        {"value": ZONE_TYPE_RADIATOR_FLOOR, "label": "Radiator (vzduch) + podlaha (nezavisle)"},
-                    ]
+                    options=[ZONE_TYPE_FLOOR, ZONE_TYPE_FLOOR_AC, ZONE_TYPE_RADIATOR_FLOOR],
+                    translation_key="zone_type",
+                    mode=selector.SelectSelectorMode.LIST,
                 )
             ),
             vol.Required(

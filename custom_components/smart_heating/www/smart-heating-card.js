@@ -23,7 +23,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "2026.12.01";
+const CARD_VERSION = "2026.12.02b1";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -280,6 +280,7 @@ const I18N = {
   help_btn: { en: "Guide", sk: "Návod" },
   help_title: { en: "Guide", sk: "Návod" },
   help_back: { en: "Back to settings", sk: "Späť na nastavenia" },
+  help_github: { en: "Full guide on GitHub", sk: "Celý návod na GitHube" },
   pv_state_on: { en: "Active P1–{tier}", sk: "Aktívna P1–{tier}" },
   pv_state_p1: { en: "Active P1", sk: "Aktívna P1" },
   pv_state_off: { en: "Inactive", sk: "Neaktívna" },
@@ -543,78 +544,167 @@ async function fetchEnergyToday(hass, ids) {
 }
 
 // ---- Navod k funkciam (nastavenia prehladovej karty) ----
+const HELP_URL = {
+  sk: "https://github.com/tomasbobala/smart_heating/blob/main/README.sk.md#ako-za%C4%8Da%C5%A5-krok-za-krokom",
+  en: "https://github.com/tomasbobala/smart_heating/blob/main/README.md#getting-started-step-by-step",
+};
+
 const HELP = {
   sk: [
+    { k: "start", t: "Ako to celé funguje", p: [
+      "Smart Heating má tri časti: integráciu (všetka logika, beží v Home Assistante), kartu izby custom:smart-heating-card (jedna na každú izbu) a prehľadovú kartu custom:smart-heating-overview (jedna pre celý dom – tu sú aj tieto nastavenia). Karty sa zaregistrujú samy, nič netreba kopírovať.",
+      "Odporúčame im dať samostatný dashboard: Nastavenia → Dashboardy → Pridať dashboard, zobrazenie Sekcie. Hore prehľadová karta na celú šírku, pod ňou karty izieb.",
+      "Postup: najprv vo Všetkých nastaveniach (odkaz dole v nastaveniach) vyplň vonkajší teplomer, tarifu, krb, FVE a kam posielať notifikácie. Potom cez Konfigurovať → Pridať zónu pridaj každú izbu s jej termostatom, ľuďmi a meračmi. Zvyšok doladíš tu a na kartách izieb.",
+      "Podrobný návod krok za krokom, ukážková konfigurácia zo skutočného domu a riešenie problémov sú na GitHube – tlačidlo dole.",
+    ] },
+    { k: "modes", t: "Režimy, predkúrenie a boost", p: [
+      "Auto riadi teplotu podľa prítomnosti, času a vonkajšej teploty. Deň, Noc, Min a Mráz sú pevné ciele, Vypnuté izbu nechá tak.",
+      "Predkúrenie začne vopred, aby bolo teplo, keď prídete (dynamicky podľa naučených nábehov – článok Dynamické predkúrenie).",
+      "Tlačidlo 🚀 Kúriť teraz (boost) hneď zapne kúrenie na zvolenú teplotu na 1–3 h alebo do ďalšej zmeny rozvrhu, potom sa izba vráti k rozvrhu. Pre automatizácie: smart_heating.boost (zone_id, temperature, minutes / until_next_block) a smart_heating.boost_cancel.",
+    ] },
+    { k: "coming", t: "Začať kúriť (príchod domov)", p: [
+      "Tlačidlo Začať kúriť v prehľadovej karte sa správa, akoby niekto prichádzal domov: všetky izby v režime Auto prejdú na komfort (Deň alebo Noc podľa času), aj keď nikto nie je doma. Platí, kým niekto naozaj nepríde, najviac 2 h. Kým beží, tlačidlo ukazuje Príchod do HH:MM · Zrušiť.",
+      "Rešpektuje tarifu, ochranu podlahy a krb. Ak chceš kúriť hneď a aj cez vysokú tarifu, použi Boost. Pre automatizácie a mobil: smart_heating.coming_home (minutes) a smart_heating.coming_home_cancel.",
+      "Automaticky to isté robí úspora Príchod domov (GPS) – článok Úspory.",
+    ] },
+    { k: "general", t: "Všeobecné: krb, núdzová teplota, dovolenka", p: [
+      "Hranica krbu: keď teplota pri krbe (senzor krbu vo Všetkých nastaveniach) dosiahne túto hodnotu, izby so zapnutým Reaguj na krb prestanú kúriť. Ako sa vracajú, je v článku Krb a klíma s podlahou.",
+      "Núdzová teplota: keď izba klesne pod ňu, kúri sa vždy – aj keď tarifa kúrenie blokuje alebo je izba v útlme. Chráni dom pred zamrznutím.",
+      "Dovolenka: všetky izby v režime Auto prejdú na Min, kým ju nevypneš. Predkúrenie ani komfort počas nej neplatia.",
+    ] },
+    { k: "pv", t: "Kaskáda FVE a priority", p: [
+      "Izby so zapnutým Využi FVE prebytok kúria z prebytku podľa priority (P1 prvá). Ďalšia priorita sa pridá, keď prebytok vydrží nad nastavenou hranicou. Pri vybíjaní batérie, odbere zo siete alebo slabej výrobe sa priority odoberajú od najnižšej. Pod nastaveným SOC batérie sa vypne všetko.",
+      "Maximálny príkon kúrenia z FVE drží rezervu pre ostatné spotrebiče v dome.",
+    ] },
     { k: "pv_pause", t: "Pauza kúrenia z FVE", p: [
-      "Pauza zastaví kúrenie z prebytku FVE na zvolený čas (1 h, 2 h, 4 h alebo do polnoci – tlačidlá v paneli Kaskáda FVE, ktorý otvoríš klepnutím na dlaždicu FVE). Zóny hneď prejdú na svoje bežné teploty, navýšenie z akumulácie sa zruší a prebytok ostane pre dom a batériu.",
+      "Pauza zastaví kúrenie z prebytku FVE na zvolený čas (1 h, 2 h, 4 h alebo do polnoci – tlačidlá v paneli Kaskáda FVE, ktorý otvoríš klepnutím na dlaždicu FVE). Izby hneď prejdú na svoje bežné teploty, navýšenie z akumulácie sa zruší a prebytok ostane pre dom a batériu.",
       "Pauzu kedykoľvek zrušíš tlačidlom Zrušiť pauzu. Po jej skončení sa kaskáda rozbehne znova podľa aktuálneho prebytku.",
-      "Pre automatizácie: switch.smart_heating_fve_pauza (zapnutie = pauza na predvolenú dĺžku) alebo služba smart_heating.pause_solar (minutes, until_midnight) a smart_heating.resume_solar." ] },
+      "Pre automatizácie: switch.smart_heating_fve_pauza (zapnutie = pauza na predvolenú dĺžku) alebo služby smart_heating.pause_solar (minutes, until_midnight) a smart_heating.resume_solar.",
+    ] },
+    { k: "acc", t: "Akumulácia tepla z prebytku", p: [
+      "Keď je prebytok a izba je už nahriata, cieľ sa postupne zvyšuje po krokoch až po maximálnu teplotu z FVE danej izby. Teplo sa tak uloží do podlahy a stien. Po skončení prebytku alebo počas pauzy sa cieľ vráti na bežnú teplotu.",
+    ] },
+    { k: "krb_ac", t: "Krb a klíma s podlahou", p: [
+      "Krb vypne izby, keď teplota pri krbe dosiahne hranicu. Hysterézia krbu (predvolene 1 °C) zabráni preblikávaniu: izby sa vrátia, až keď teplota klesne pod hranicu mínus hysterézia.",
+      "Izby, ktoré práve kúria z prebytku FVE, krb nevypína – energia zo slnka je zadarmo. Teplo zo slnka sa ani po skončení prebytku neráta ako horiaci krb: krb začne vypínať, až keď teplota stúpne o 1 °C nad najvyššiu hodnotu počas prebytku.",
+      "V izbe s klímou a podlahou kúri najprv klíma. Podlaha sa pridá, len keď klíma nestíha: integrácia meria, ako rýchlo klíma izbu ohrieva, a podlahu zapne, ak by klíma cieľ nedosiahla do nastaveného času (prepínač „Podlaha len keď klíma nestíha“). Panel Nábehy ukazuje spotrebu na 1 °C s klímou a s podlahou.",
+    ] },
+    { k: "cooling", t: "Chladenie klímou", p: [
+      "Platí len pre izby typu klíma + podlaha. Sezónu (Kúrenie / Chladenie / Auto) volíš v nastaveniach izby. Auto prepne na chladenie, keď je vonku teplejšie ako hranica izby.",
+      "Chladí sa len vtedy, keď má batéria FVE aspoň nastavené percento. S externým teplomerom klíma chladí s hysterézou okolo cieľa chladenia a vždy beží aj stojí aspoň 10 minút, aby sa šetril kompresor. Podlaha pri chladení nikdy nekúri.",
+    ] },
+    { k: "floor", t: "Podlaha – max. a min. teplota", p: [
+      "Max. teplota podlahy chráni krytinu: pri nej sa podlaha vypne a znova zapne, až keď klesne o hysterézu. Odporúčanie: drevo a vinyl 27 °C, dlažba 29 °C, kúpeľňa 30–32 °C.",
+      "Min. teplota podlahy (prepínač Udržiavať min. teplotu podlahy) drží podlahu teplú, aj keď je vzduch v izbe teplý.",
+    ] },
     { k: "manual", t: "Ručné prevzatie termostatu", p: [
-      "Keď na termostate, klíme alebo relé niečo zmeníš rukou (vypneš alebo zmeníš teplotu), integrácia to spozná a na nastavený čas zóne nič neposiela. Potom sa automatika vráti sama, alebo skôr tlačidlom Obnoviť automatiku na karte izby.",
-      "Zmeny, ktoré pošle sama integrácia, sa za ručné nepovažujú. Ignorujú sa aj zmeny teploty, keď je termostat v programovom režime.",
-      "Na karte izby vidíš, čo je práve nastavené na zariadení: režim, nastavenú a nameranú teplotu. V Prepínačoch izby sa prevzatie dá pre izbu vypnúť." ] },
+      "Keď na termostate, klíme alebo relé niečo zmeníš rukou (vypneš alebo zmeníš teplotu), integrácia to spozná a na nastavený čas izbe nič neposiela. Potom sa automatika vráti sama, alebo skôr tlačidlom Obnoviť automatiku na karte izby.",
+      "Zmeny, ktoré pošle sama integrácia, sa za ručné nepovažujú. Ignorujú sa aj zmeny teploty, keď termostat beží vo vlastnom programe.",
+      "Na karte izby vidíš, čo je práve nastavené na zariadení: režim, nastavenú a nameranú teplotu. V Prepínačoch izby sa prevzatie dá pre izbu vypnúť.",
+    ] },
     { k: "zone_off", t: "Vypnutie kúrenia izby", p: [
       "Tlačidlo ⏻ Vypnúť na karte izby vypne jej kúrenie na nastavený čas (predvolene 1 h, mení sa v nastaveniach integrácie). Integrácia drží termostat aj klímu vypnuté a po uplynutí času sa izba sama vráti do svojho režimu, napr. Auto.",
       "Počas vypnutia karta ukazuje odpočet, tlačidlo +1 h a Zapnúť teraz. Protimrazová ochrana platí ďalej. Pre automatizácie: služby smart_heating.zone_off (zone_id, minutes) a smart_heating.zone_resume.",
-      "Karta ukazuje len aktuálny režim; režim sa mení v nastaveniach izby (koliesko). Tlačidlá režimov Deň, Noc, Min sa dajú zapnúť v nastaveniach karty." ] },
-    { k: "pv", t: "Kaskáda FVE a priority", p: [
-      "Izby so zapnutým Využi FVE prebytok kúria z prebytku podľa priority (P1 prvá). Ďalšia priorita sa pridá, keď prebytok vydrží nad nastavenou hranicou; pri vybíjaní batérie, odbere zo siete alebo slabej výrobe sa priority odoberajú od najnižšej. Pod nastaveným SOC batérie sa vypne všetko.",
-      "Maximálny výkon kúrenia z FVE drží rezervu pre dom." ] },
-    { k: "acc", t: "Akumulácia tepla z prebytku", p: [
-      "Keď je prebytok a izba je už nahriata, cieľ sa postupne zvyšuje po krokoch až po maximálnu teplotu z FVE danej izby. Teplo sa tak uloží do podlahy a stien. Po skončení prebytku alebo počas pauzy sa cieľ vráti na bežnú teplotu." ] },
-    { k: "krb_ac", t: "Krb a klíma s podlahou", p: [
-      "Krb vypne zóny, keď teplota pri krbe dosiahne hranicu. Hysterézia krbu (nastavenia integrácie, predvolene 1 °C) zabráni preblikávaniu: zóny sa vrátia až keď teplota klesne pod hranicu mínus hysterézia. Izby, ktoré práve kúria z prebytku FVE, krb nevypína – energia zo slnka je zadarmo. Teplo z FVE sa ani po skončení prebytku neráta ako horiaci krb: krb začne vypínať až keď teplota stúpne o 1 °C nad vrchol počas prebytku.",
-      "V izbe s klímou a podlahou kúri najprv klíma. Prepínač Podlaha len keď klíma nestíha meria, ako rýchlo klíma izbu nahrieva; podlaha sa zapne až keď by klíma cieľ nedosiahla do nastaveného času. Panel Nábehy ukazuje spotrebu na 1 °C klímou a s podlahou." ] },
-    { k: "floor", t: "Podlaha – max. a min. teplota", p: [
-      "Max. teplota podlahy chráni krytinu: pri nej sa podlaha vypne a znova zapne až pod hranicou zníženou o hysterézu. Odporúčanie: drevo a vinyl 27 °C, dlažba 29 °C, kúpeľňa 30–32 °C.",
-      "Min. teplota podlahy (prepínač Udržiavať min. teplotu podlahy) drží podlahu teplú aj pri teplom vzduchu." ] },
-    { k: "meters", t: "Merače, spotreba a štatistiky", p: [
-      "Pri izbe nastav merače príkonu a energie po zdrojoch (podlaha, klíma, radiátor). Karta potom ukazuje príkon a spotrebu za dnes, tlačidlo Štatistiky prehľad za deň, týždeň a mesiac. Kontrola meračov upozorní, keď zdroj hlási kúrenie, ale ťahá 0 W, alebo ťahá, hoci má byť vypnutý." ] },
+      "Karta ukazuje len aktuálny režim; režim sa mení v nastaveniach izby (koliesko). Tlačidlá režimov Deň, Noc a Min sa dajú zapnúť v nastaveniach karty.",
+    ] },
+    { k: "preheat", t: "Dynamické predkúrenie", p: [
+      "Integrácia sa učí, koľko minút trvá izbe ohriatie o 1 °C (panel Nábehy). Keď pri izbe zapneš Dynamické predkúrenie (prepínač v paneli Nábehy), ranný komfort aj predkúrenie pred príchodom začnú o toľko skôr, aby bolo teplo načas.",
+      "Predstih = (cieľ − aktuálna teplota) × naučené minúty na 1 °C + rezerva. Najviac je najväčší povolený predstih, rezerva sú minúty navyše. Kým sa izba nemá z čoho učiť (Zbiera dáta), začína v pôvodnom čase.",
+    ] },
     { k: "eco", t: "Úspory", p: [
-      "Úsporné funkcie sa zapínajú tu v skupine Úspory a platia v režime Auto; každá izba ich môže vypnúť prepínačom Úsporné funkcie. Ochrana podlahy, krb a protimrazová ochrana platia vždy.",
+      "Úsporné funkcie sa zapínajú tu v skupine Úspory a platia v režime Auto. Každá izba ich môže vypnúť prepínačom Úsporné funkcie. Ochrana podlahy, krb a protimrazová ochrana platia vždy.",
       "Optimálne vypnutie: denný komfort skončí skôr (najviac o nastavené minúty), aby izba do začiatku noci vychladla najviac o dovolený pokles. Rýchlosť chladnutia sa učí z dobehov po vypnutí kúrenia; kým nie sú 3 dobehy, použije sa polovica maxima.",
-      "Predhrev pred VT: integrácia si zapamätá, kedy tarifná entita prechádza z NT do VT (čas sa musí zopakovať aspoň v 2 dňoch). Pred ďalším blokom VT zvýši cieľ, podlaha nahreje zásobu za lacnú tarifu.",
-      "Počasie (nastav entitu počasia vo všetkých nastaveniach integrácie): pri slnečnej predpovedi ráno kúri menej, teplo dodá FVE; dynamické predkúrenie počíta s najnižšou teplotou na najbližších 12 h.",
-      "Nikto doma: keď sú všetky osoby zo zón preč dlhšie ako nastavený čas, neplatí predkúrenie ani komfort pri mraze (zostáva Min). Príchod domov: keď sa osoba s GPS blíži domov a je bližšie ako nastavená vzdialenosť, izby s touto osobou začnú kúriť na komfort.",
-      "Mierny útlm v mraze: pri vonkajšej teplote pod hranicou prázdna izba drží Min + X namiesto plného komfortu." ] },
-    { k: "modes", t: "Režimy, predkúrenie a boost", p: [
-      "Auto riadi teplotu podľa prítomnosti, času a vonkajšej teploty; Deň, Noc, Min a Mráz sú pevné ciele, Vypnuté izbu pustí. Predkúrenie začne vopred, aby bolo teplo pri príchode (dynamické podľa naučených nábehov). Tlačidlo 🚀 Kúriť teraz (boost) hneď zapne kúrenie na zvolenú teplotu na 1–3 h alebo do ďalšej zmeny rozvrhu, potom sa izba vráti k rozvrhu. Pre automatizácie: smart_heating.boost (zone_id, temperature, minutes / until_next_block) a smart_heating.boost_cancel." ] },
+      "Predhrev pred VT: integrácia si zapamätá, kedy tarifná entita prechádza z NT do VT (čas sa musí zopakovať aspoň v 2 dňoch). Pred ďalším blokom VT zvýši cieľ, aby podlaha nahriala zásobu za lacnú tarifu.",
+      "Počasie (entitu počasia nastavíš vo Všetkých nastaveniach): pri slnečnej predpovedi ráno kúri menej, teplo dodá FVE. Dynamické predkúrenie počíta s najnižšou teplotou na najbližších 12 h.",
+      "Nikto doma: keď sú všetky osoby z izieb preč dlhšie ako nastavený čas, neplatí predkúrenie ani komfort pri mraze (zostáva Min). Príchod domov (GPS): keď sa osoba blíži domov a je bližšie ako nastavená vzdialenosť, izby s touto osobou začnú kúriť na komfort.",
+      "Mierny útlm v mraze: pri vonkajšej teplote pod hranicou drží prázdna izba Min + X namiesto plného komfortu.",
+    ] },
+    { k: "meters", t: "Merače, spotreba a štatistiky", p: [
+      "Pri izbe nastav merače príkonu (W) a energie (kWh) po zdrojoch – podlaha, klíma, radiátor (Konfigurovať → Upraviť zónu). Karta potom ukazuje príkon a dnešnú spotrebu, tlačidlo Štatistiky prehľad za deň, týždeň a mesiac.",
+      "Kontrola meračov upozorní, keď zdroj hlási kúrenie, ale ťahá 0 W, alebo ťahá, hoci má byť vypnutý. Hranice Klíma beží nad a Klíma zaseknutá nad sú v skupine Merače.",
+    ] },
+    { k: "notify", t: "Notifikácie", p: [
+      "Kam sa posielajú, nastavíš vo Všetkých nastaveniach (Ciele notifikácií – aj viac telefónov naraz). Tu každú kategóriu zapneš alebo vypneš, napríklad tarifu, krb, núdzovú ochranu, boost, poruchy alebo vlhkosť.",
+      "Po reštarte Home Assistanta sa 3 minúty nič neposiela, aby neprišli falošné upozornenia. Väčšina kategórií pošle aj správu, keď sa stav vráti do normálu.",
+    ] },
   ],
   en: [
+    { k: "start", t: "How it fits together", p: [
+      "Smart Heating has three parts: the integration (all the logic, runs inside Home Assistant), the room card custom:smart-heating-card (one per room) and the overview card custom:smart-heating-overview (one for the whole house – these settings live here). The cards register themselves, nothing needs copying.",
+      "We recommend a dashboard of their own: Settings → Dashboards → Add dashboard, Sections view. The overview card full-width at the top, the room cards below it.",
+      "Order: first fill in the outdoor thermometer, tariff, fireplace, solar and notification targets in All settings (link at the bottom of the settings). Then add every room via Configure → Add zone with its thermostat, people and meters. Fine-tune the rest here and on the room cards.",
+      "A step-by-step guide, an example configuration from a real house and troubleshooting are on GitHub – button below.",
+    ] },
+    { k: "modes", t: "Modes, pre-heating and boost", p: [
+      "Auto follows presence, time and outdoor temperature. Day, Night, Min and Frost are fixed targets, Off leaves the room alone.",
+      "Pre-heating starts early so it's warm when you arrive (dynamic from learned warm-ups – see Dynamic pre-heating).",
+      "The 🚀 Heat now (boost) button switches heating on at once to a chosen temperature for 1–3 h or until the next schedule change, then the room returns to its schedule. For automations: smart_heating.boost (zone_id, temperature, minutes / until_next_block) and smart_heating.boost_cancel.",
+    ] },
+    { k: "coming", t: "Start heating (coming home)", p: [
+      "The Start heating button in the overview card behaves as if someone were coming home: all rooms in Auto switch to comfort (Day or Night by time) even though nobody is home. It lasts until someone really arrives, at most 2 h. Meanwhile the button shows Coming home till HH:MM · Cancel.",
+      "It respects the tariff, floor protection and the fireplace. To heat right away and through a high tariff, use Boost. For automations and the phone: smart_heating.coming_home (minutes) and smart_heating.coming_home_cancel.",
+      "The Coming home (GPS) saving does the same automatically – see Savings.",
+    ] },
+    { k: "general", t: "General: fireplace, emergency temperature, holiday", p: [
+      "Fireplace threshold: when the temperature near the fireplace (fireplace sensor in All settings) reaches this value, rooms with React to fireplace stop heating. How they come back is in Fireplace and AC with floor.",
+      "Emergency temperature: when a room drops below it, it always heats – even when the tariff blocks heating or the room is set back. It protects the house from freezing.",
+      "Holiday: all rooms in Auto switch to Min until you turn it off. Pre-heating and comfort don't apply meanwhile.",
+    ] },
+    { k: "pv", t: "Solar cascade and priorities", p: [
+      "Rooms with Use solar surplus heat from the surplus by priority (P1 first). The next priority joins when the surplus stays above the set threshold. On battery discharge, grid import or low production priorities are removed from the lowest. Below the set battery SOC everything stops.",
+      "The maximum solar heating power keeps a reserve for the other appliances in the house.",
+    ] },
     { k: "pv_pause", t: "Solar heating pause", p: [
       "The pause stops heating from the solar surplus for a while (1 h, 2 h, 4 h or until midnight – buttons in the Solar cascade panel, opened by tapping the solar tile). Rooms switch to their normal temperatures at once, any accumulation boost is dropped and the surplus stays for the house and the battery.",
       "Cancel it any time with Cancel pause. Afterwards the cascade starts again based on the current surplus.",
-      "For automations: switch.smart_heating_fve_pauza (on = pause for the default length) or the services smart_heating.pause_solar (minutes, until_midnight) and smart_heating.resume_solar." ] },
+      "For automations: switch.smart_heating_fve_pauza (on = pause for the default length) or the services smart_heating.pause_solar (minutes, until_midnight) and smart_heating.resume_solar.",
+    ] },
+    { k: "acc", t: "Heat accumulation from the surplus", p: [
+      "With a surplus and a warm room, the target rises step by step up to the room's maximum solar temperature, storing heat in the floor and walls. When the surplus ends or during a pause, the target returns to normal.",
+    ] },
+    { k: "krb_ac", t: "Fireplace and AC with floor", p: [
+      "The fireplace switches rooms off when the temperature near it reaches the threshold. The fireplace hysteresis (1 °C by default) prevents flapping: rooms return only once it drops below the threshold minus the hysteresis.",
+      "Rooms heating from the solar surplus are not switched off by the fireplace – solar energy is free. Solar heat does not count as a burning fireplace after the surplus ends either: the fireplace stops rooms only once the temperature rises 1 °C above the highest value during the surplus.",
+      "In a room with AC and floor the AC heats first. The floor joins only when the AC can't keep up: the integration measures how fast the AC warms the room and switches the floor on if the AC wouldn't reach the target within the set time (switch “Floor only when the AC can't keep up”). The Warm-ups panel shows energy per 1 °C with the AC and with the floor.",
+    ] },
+    { k: "cooling", t: "Cooling with the AC", p: [
+      "Only for rooms of the AC + floor type. Pick the season (Heating / Cooling / Auto) in the room settings. Auto switches to cooling when it is warmer outside than the room's threshold.",
+      "It cools only while the solar battery has at least the set percentage. With an external thermometer the AC cools with a hysteresis around the cooling target and always runs and pauses for at least 10 minutes to spare the compressor. The floor never heats while cooling.",
+    ] },
+    { k: "floor", t: "Floor – max and min temperature", p: [
+      "The max floor temperature protects the covering: the floor switches off there and back on only after it drops by the hysteresis. Typical: wood and vinyl 27 °C, tiles 29 °C, bathroom 30–32 °C.",
+      "The min floor temperature (switch Keep minimum floor temperature) keeps the floor warm even when the air in the room is warm.",
+    ] },
     { k: "manual", t: "Manual takeover", p: [
       "When you change a thermostat, AC or relay by hand (switch it off or change the temperature), the integration notices and leaves the room alone for the set time. Then automation resumes on its own, or earlier with Resume automation on the room card.",
       "Changes sent by the integration itself don't count, nor do temperature changes while the thermostat runs its own program.",
-      "The room card shows what is set on the device right now: mode, set and measured temperature. Takeover can be switched off per room in the room's switches." ] },
+      "The room card shows what is set on the device right now: mode, set and measured temperature. Takeover can be switched off per room in the room's switches.",
+    ] },
     { k: "zone_off", t: "Switching a room's heating off", p: [
       "The ⏻ Turn off button on the room card switches its heating off for the set time (1 h by default, changed in the integration settings). The integration keeps the thermostat and AC off and afterwards the room returns to its mode, e.g. Auto.",
       "While off, the card shows a countdown, +1 h and Turn on now. Frost protection still applies. For automations: smart_heating.zone_off (zone_id, minutes) and smart_heating.zone_resume.",
-      "The card shows only the current mode; change it in the room settings (gear). Day, Night and Min buttons can be enabled in the card settings." ] },
-    { k: "pv", t: "Solar cascade and priorities", p: [
-      "Rooms with Use solar surplus heat from the surplus by priority (P1 first). The next priority joins when the surplus stays above the set threshold; on battery discharge, grid import or low production priorities are removed from the lowest. Below the set battery SOC everything stops.",
-      "The maximum solar heating power keeps a reserve for the house." ] },
-    { k: "acc", t: "Heat accumulation from the surplus", p: [
-      "With a surplus and a warm room, the target rises step by step up to the room's maximum solar temperature, storing heat in the floor and walls. When the surplus ends or during a pause, the target returns to normal." ] },
-    { k: "krb_ac", t: "Fireplace and AC with floor", p: [
-      "The fireplace switches zones off when the temperature near it reaches the threshold. The fireplace hysteresis (integration settings, 1 °C by default) prevents flapping: zones return only once it drops below the threshold minus the hysteresis. Rooms heating from the solar surplus are not switched off by the fireplace – solar energy is free. Solar heat does not count as a burning fireplace after the surplus ends either: the fireplace stops zones only once the temperature rises 1 °C above the peak during the surplus.",
-      "In a room with AC and floor the AC heats first. The switch Floor only when the AC can't keep up measures how fast the AC warms the room; the floor joins only if the AC wouldn't reach the target within the set time. The Warm-ups panel shows energy per 1 °C with AC and with the floor." ] },
-    { k: "floor", t: "Floor – max and min temperature", p: [
-      "The max floor temperature protects the covering: the floor switches off there and back on only below it minus the hysteresis. Typical: wood and vinyl 27 °C, tiles 29 °C, bathroom 30–32 °C.",
-      "The min floor temperature (switch Keep minimum floor temperature) keeps the floor warm even when the air is warm." ] },
-    { k: "meters", t: "Meters, consumption and statistics", p: [
-      "Set power and energy meters per source (floor, AC, radiator) for a room. The card then shows power and today's consumption, the Statistics button a day, week and month overview. The meter check warns when a source reports heating but draws 0 W, or draws power while it should be off." ] },
+      "The card shows only the current mode; change it in the room settings (gear). Day, Night and Min buttons can be enabled in the card settings.",
+    ] },
+    { k: "preheat", t: "Dynamic pre-heating", p: [
+      "The integration learns how many minutes a room needs to warm by 1 °C (Warm-ups panel). When you switch on Dynamic pre-heating for a room (switch in the Warm-ups panel), the morning comfort and the pre-heating before arrival start that much earlier, so it's warm on time.",
+      "Lead = (target − current temperature) × learned minutes per 1 °C + margin. At most is the largest allowed lead, margin is extra minutes. While a room has nothing to learn from yet (Collecting data), it starts at the usual time.",
+    ] },
     { k: "eco", t: "Savings", p: [
-      "Savings are switched on here in the Savings group and apply in Auto mode; each room can opt out with its Savings switch. Floor protection, fireplace and frost protection always apply.",
+      "Savings are switched on here in the Savings group and apply in Auto mode. Each room can opt out with its Savings switch. Floor protection, fireplace and frost protection always apply.",
       "Optimal stop: daytime comfort ends earlier (at most the set minutes) so the room cools by at most the allowed drop by the start of night. The cooling rate is learned from coasts after heating stops; until 3 coasts exist, half the maximum is used.",
       "Pre-heat before high tariff: the integration remembers when the tariff entity switches from low to high (the time must repeat on at least 2 days). Before the next high-tariff block it raises the target so the floor stores heat at the cheap rate.",
-      "Weather (set the weather entity in the full integration settings): with a sunny forecast it heats less in the morning, solar supplies the heat; dynamic pre-heat counts with the lowest temperature in the next 12 h.",
-      "Nobody home: when all people of the zones are away longer than the set time, pre-heating and comfort in frost do not apply (Min stays). Coming home: when a person with GPS approaches and is closer than the set distance, rooms with that person start heating to comfort.",
-      "Mild setback in frost: below the outdoor threshold an empty room keeps Min + X instead of full comfort." ] },
-    { k: "modes", t: "Modes, pre-heating and boost", p: [
-      "Auto follows presence, time and outdoor temperature; Day, Night, Min and Frost are fixed targets, Off leaves the room alone. Pre-heating starts early so it's warm when you arrive (dynamic from learned warm-ups). The 🚀 Heat now (boost) button switches heating on at once to a chosen temperature for 1–3 h or until the next schedule change, then the room returns to its schedule. For automations: smart_heating.boost (zone_id, temperature, minutes / until_next_block) and smart_heating.boost_cancel." ] },
+      "Weather (set the weather entity in All settings): with a sunny forecast it heats less in the morning, solar supplies the heat. Dynamic pre-heating counts with the lowest temperature in the next 12 h.",
+      "Nobody home: when all people of the rooms are away longer than the set time, pre-heating and comfort in frost do not apply (Min stays). Coming home (GPS): when a person approaches and is closer than the set distance, rooms with that person start heating to comfort.",
+      "Mild setback in frost: below the outdoor threshold an empty room keeps Min + X instead of full comfort.",
+    ] },
+    { k: "meters", t: "Meters, consumption and statistics", p: [
+      "Set power (W) and energy (kWh) meters per source – floor, AC, radiator – for each room (Configure → Edit zone). The card then shows power and today's consumption, the Statistics button a day, week and month overview.",
+      "The meter check warns when a source reports heating but draws 0 W, or draws power while it should be off. The AC running above and AC stuck above thresholds are in the Meters group.",
+    ] },
+    { k: "notify", t: "Notifications", p: [
+      "Where they go is set in All settings (Notification targets – several phones at once are fine). Here you switch each category on or off, e.g. tariff, fireplace, emergency protection, boost, faults or humidity.",
+      "For 3 minutes after a Home Assistant restart nothing is sent, so you don't get false alerts. Most categories also send a message when things are back to normal.",
+    ] },
   ],
 };
 
@@ -3808,7 +3898,8 @@ class SmartHeatingOverview extends HTMLElement {
     const lb = (l) => `<button type="button" class="sho-per${lang === l ? " on" : ""}" data-help-lang="${l}" aria-pressed="${lang === l}">${l.toUpperCase()}</button>`;
     panel.innerHTML = `<div class="sho-st-h"><h2>${esc(this._t("help_title"))}</h2><div class="sho-pers" role="group">${lb("sk")}${lb("en")}</div></div>
       <div class="sho-hlps">${items}</div>
-      <div class="sho-set-f"><button type="button" class="sho-btn sho-help-back">${esc(this._t("help_back"))}</button></div>`;
+      <div class="sho-set-f"><a class="sho-all sho-gh" href="${HELP_URL[lang] || HELP_URL.en}" target="_blank" rel="noopener noreferrer">${mdiSvg("open-in-new")}${esc(this._t("help_github"))}</a>
+        <span class="sp"></span><button type="button" class="sho-btn sho-help-back">${esc(this._t("help_back"))}</button></div>`;
   }
 
   _renderSettingsPanel() {
@@ -3837,8 +3928,8 @@ class SmartHeatingOverview extends HTMLElement {
     const q = (k) => (k ? `<button type="button" class="sho-q" data-help="${k}" aria-label="${esc(this._t("help_btn"))}">?</button>` : "");
     const group = (title, list, help) => (list.length ? `<div class="sho-grp"><div class="h">${esc(this._t(title))}${q(help)}</div>${list.map(fieldHtml).join("")}</div>` : "");
     panel.innerHTML = `<div class="sho-set-h">${mdiSvg("cog")}<span>${esc(this._t("ov_settings"))}</span>
-        <button type="button" class="sho-helpbtn" data-help="pv_pause">${esc(this._t("help_btn"))}</button></div>
-      <div class="sho-grps">${group("ov_grp_general", general, "modes")}${group("ov_grp_pv", pv, "pv_pause")}${group("ov_grp_manual", manual, "manual")}${group("ov_grp_meters", meters, "meters")}${group("ov_grp_preheat", preheat, "modes")}${group("ov_grp_eco", ecoF, "eco")}${group("ov_grp_notify", notify)}</div>
+        <button type="button" class="sho-helpbtn" data-help="start">${esc(this._t("help_btn"))}</button></div>
+      <div class="sho-grps">${group("ov_grp_general", general, "general")}${group("ov_grp_pv", pv, "pv_pause")}${group("ov_grp_manual", manual, "manual")}${group("ov_grp_meters", meters, "meters")}${group("ov_grp_preheat", preheat, "preheat")}${group("ov_grp_eco", ecoF, "eco")}${group("ov_grp_notify", notify, "notify")}</div>
       ${this._settingsFooter(true)}`;
   }
 
@@ -3859,6 +3950,7 @@ class SmartHeatingOverview extends HTMLElement {
     const hl = t.closest("[data-help-lang]");
     if (hl) { this._helpLang = hl.dataset.helpLang; this._renderHelp(); return; }
     if (t.closest(".sho-help-back")) { this._helpOpen = null; this._renderSettingsPanel(); return; }
+    if (t.closest(".sho-gh")) return;
     if (t.closest(".sho-all")) {
       e.preventDefault();
       this._closeSettings(true);

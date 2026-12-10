@@ -312,3 +312,49 @@ async def test_zone_consumption_entities_roundtrip(hass):
     zone = next(iter(entry.options["zones"].values()))
     assert zone["power_entities"] == ["sensor.kupelna_power"]
     assert zone["energy_entities"] == ["sensor.kupelna_kwh"]
+
+
+async def test_forms_link_to_the_guide(hass):
+    """Kazdy formular s popisom dostane odkaz na navod (EN aj SK) - inak by
+    preklady ukazovali surovy {docs_url} placeholder."""
+    import json
+    from pathlib import Path
+
+    first = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    entry_result = await hass.config_entries.flow.async_configure(first["flow_id"], user_input={})
+    entry = entry_result["result"]
+    results = [first]
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    results.append(menu)
+    for step in ("global", "add_zone"):
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        results.append(await hass.config_entries.options.async_configure(flow["flow_id"], user_input={"next_step_id": step}))
+    for r in results:
+        ph = r["description_placeholders"]
+        assert ph["docs_url"].endswith("README.md#getting-started-step-by-step"), r["step_id"]
+        assert ph["docs_url_sk"].endswith("README.sk.md#ako-za%C4%8Da%C5%A5-krok-za-krokom"), r["step_id"]
+    root = Path(__file__).parents[1] / "custom_components" / "smart_heating"
+    for lang, key in (("en", "{docs_url}"), ("sk", "{docs_url_sk}")):
+        tr = json.loads((root / "translations" / f"{lang}.json").read_text())
+        assert key in tr["config"]["step"]["user"]["description"]
+        for step in ("init", "global", "add_zone", "edit_zone"):
+            assert key in tr["options"]["step"][step]["description"], (lang, step)
+
+
+async def test_zone_type_labels_are_translated(hass):
+    """Typ zony ma preklady (EN aj SK), nie natvrdo slovenske popisky bez diakritiky."""
+    import json
+    from pathlib import Path
+
+    entry = await _create_entry(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await hass.config_entries.options.async_configure(flow["flow_id"], user_input={"next_step_id": "add_zone"})
+    sel = next(v for k, v in form["data_schema"].schema.items() if str(k) == "zone_type")
+    cfg = sel.config
+    assert cfg["translation_key"] == "zone_type"
+    values = [o if isinstance(o, str) else o["value"] for o in cfg["options"]]
+    assert values == ["floor", "floor_ac", "radiator_floor"]
+    root = Path(__file__).parents[1] / "custom_components" / "smart_heating"
+    for lang in ("en", "sk"):
+        tr = json.loads((root / "translations" / f"{lang}.json").read_text())
+        assert set(tr["selector"]["zone_type"]["options"]) == set(values), lang

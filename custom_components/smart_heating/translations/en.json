@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Smart Heating - global settings",
-        "description": "Add zones later via the integration's Configure options.",
+        "description": "Add zones later via the integration's Configure options.\n\n[Step-by-step guide on GitHub]({docs_url})",
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
           "tariff_entity": "Tariff / heating allowed entity (on = allowed)",
@@ -60,6 +60,7 @@
     "step": {
       "init": {
         "title": "Smart Heating - manage",
+        "description": "[Step-by-step guide and example configuration on GitHub]({docs_url})",
         "menu_options": {
           "global": "Global settings",
           "add_zone": "Add zone",
@@ -70,6 +71,7 @@
       },
       "global": {
         "title": "Global settings",
+        "description": "Smart Heating version {version}\n\n[Step-by-step guide on GitHub]({docs_url})",
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
           "tariff_entity": "Tariff / heating allowed entity (on = allowed)",
@@ -144,11 +146,11 @@
           "eco_prichod_km": "Coming home: distance (km)",
           "eco_mraz_mierny": "Savings: below outdoor threshold use Min + X instead of comfort",
           "eco_mraz_plus": "Mild setback in frost: Min + (°C)"
-        },
-        "description": "Smart Heating version {version}"
+        }
       },
       "add_zone": {
         "title": "New zone",
+        "description": "One zone = one room. Pick the zone type and its thermostat, add the people who live there and, optionally, the power and energy meters. [Guide]({docs_url})",
         "data": {
           "name": "Zone name",
           "zone_type": "Zone type",
@@ -178,6 +180,7 @@
       },
       "edit_zone": {
         "title": "Edit zone",
+        "description": "One zone = one room. Pick the zone type and its thermostat, add the people who live there and, optionally, the power and energy meters. [Guide]({docs_url})",
         "data": {
           "zone_id": "Zone",
           "name": "Zone name",
@@ -372,6 +375,15 @@
     "pv_soc_no_gap": {
       "title": "Solar cascade: start SOC is not above stop SOC",
       "description": "Battery start SOC ({start} %) is not higher than stop SOC ({stop} %). When the battery hovers around this value, solar heating keeps switching on and off (thermostat relays click). Set the stop SOC at least 5 % lower in Smart Heating → Configure → Global settings."
+    }
+  },
+  "selector": {
+    "zone_type": {
+      "options": {
+        "floor": "Floor heating only",
+        "floor_ac": "AC first (heating and cooling) + floor as backup",
+        "radiator_floor": "Radiator for the air + floor on its own (e.g. bathroom)"
+      }
     }
   }
 }

@@ -42,8 +42,191 @@ zone has its own rules but shares common global settings.
 
 ---
 
+## Getting started (step by step)
+
+New to Home Assistant or to this integration? This section walks you through
+it in plain words. Every step has more detail further down.
+
+### What you are installing
+
+Smart Heating is made of **three parts** that work together:
+
+| Part | What it does | Where you find it |
+|---|---|---|
+| **The integration** | The brain. It decides which room heats or cools and switches your thermostats, AC and relays. | Settings → Devices & services → Smart Heating |
+| **Overview card** (`custom:smart-heating-overview`) | One card for the whole house: outside temperature, who is home, solar, tariff, fireplace, the **Start heating** button, **Statistics**, **Warm-ups** and the **integration settings** with a built-in **Guide**. | your dashboard |
+| **Room card** (`custom:smart-heating-card`) | One card per room: temperature with a 24 h chart, target − / +, mode, **Boost**, **Turn off** and the room's own settings (gear icon). | your dashboard |
+
+Both cards come with the integration - HACS installs them and Home Assistant
+loads them by itself. You never copy files or add resources by hand.
+
+**We recommend a dashboard of its own** for Smart Heating. The cards are
+large and full of detail, the overview card wants the full width, and your
+main dashboard stays light and fast. On the phone you open it from the
+sidebar with one tap.
+
+### What you need
+
+**Required**
+
+- Home Assistant 2024.12 or newer and [HACS](https://hacs.xyz/)
+- For every room a **floor heating thermostat** in Home Assistant
+  (`climate.*`) - every zone needs one. AC rooms add the **air conditioner**
+  (`climate.*`), radiator rooms the **radiator relay** (`switch.*`,
+  `input_boolean.*` or `light.*`).
+
+**Optional** - each one unlocks more features, you can add them any time later:
+
+| You have… | You get… |
+|---|---|
+| Outdoor temperature sensor | forced heating in frost, cooling season, statistics per degree-day |
+| People (`person.*`) with the Home Assistant phone app (GPS) | heating by presence, *Nobody home* setback, *Coming home* pre-heat |
+| Tariff entity (e.g. `input_boolean` or `binary_sensor`, on = heating allowed / cheap rate) | no heating in the expensive tariff, pre-heat before it |
+| Temperature sensor near the fireplace | rooms pause while the fireplace heats |
+| Solar inverter sensors: production power, grid power, battery power and battery % | heating from the solar surplus (cascade), cooling only from the battery |
+| Power (W) and energy (kWh) meter per heating source | consumption on the cards, Statistics, weekly report, meter check |
+| Weather entity (`weather.*`) | less morning heating on sunny days, frost forecast |
+| Notification targets (`notify.*`, e.g. the phone app) | alerts and the weekly report |
+
+### Step 1 - Install
+
+1. Click this button (or HACS → ⋮ → **Custom repositories** →
+   `https://github.com/tomasbobala/smart_heating`, category **Integration**):
+
+   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tomasbobala&repository=smart_heating&category=integration)
+2. **Download** Smart Heating in HACS.
+3. **Restart Home Assistant** (Settings → System → ⏻ → Restart). A full
+   restart is needed, a reload is not enough.
+
+### Step 2 - Add the integration and the house-wide settings
+
+1. **Settings → Devices & services → + Add integration → Smart Heating**.
+2. Fill in what you have - everything can stay empty and be filled in later:
+   - **Outdoor temperature sensor**
+   - **Tariff entity** (on = heating allowed)
+   - **Fireplace temperature sensor** and the **fireplace threshold** (e.g. 25 °C)
+   - **Notification targets** - you can pick several phones
+   - **Solar**: production power, grid power, battery power, battery % and
+     the two switches that say which sign your inverter uses for export and
+     for charging (look at the live values in Developer tools → States:
+     is export negative? is charging positive?)
+3. Save. Later you change these in **Configure → Global settings**, or most of
+   them right in the overview card (⚙ **Integration settings**).
+
+### Step 3 - Add your rooms (zones)
+
+One zone = one room. On the Smart Heating tile click **Configure → Add zone**
+and repeat for every room:
+
+1. **Name** - e.g. *Living room*.
+2. **Zone type**:
+   - **Floor heating only** - the most common one.
+   - **AC first + floor as backup** - the AC heats (and cools in summer), the
+     floor helps only when the AC can't keep up.
+   - **Radiator for the air + floor on its own** - e.g. a bathroom: a radiator
+     on a relay keeps the air warm, the floor keeps its own minimum.
+3. **Floor thermostat** (`climate`), and the **AC** or **radiator relay** if the
+   type needs it.
+4. **People** who use the room (`person.*`) and optionally a **guest switch**
+   (`input_boolean`) that counts as "someone is home".
+5. Optional: **floor temperature sensor** (protects wood or vinyl from
+   overheating), an **external thermometer** (when the thermostat's own
+   sensor is in a bad spot), a **humidity sensor**, and the **power / energy
+   meters** for each source.
+6. Save. The room gets its own entities with sensible defaults (Day 21 °C,
+   Night 19 °C, …) - you fine-tune them on the room card.
+
+### Step 4 - Make a dashboard of its own
+
+1. **Settings → Dashboards → + Add dashboard → New dashboard from scratch**.
+   Name it e.g. *Heating*, icon `mdi:radiator`, keep *Show in sidebar* on.
+2. Open it → ✏ **Edit** → choose the **Sections** view.
+3. Add the **overview card**: + Add card → search *Smart Heating – overview*.
+   Make its section full width.
+4. Add one **room card** per room: + Add card → *Smart Heating* → pick the
+   room from the list. No IDs to type.
+
+Prefer YAML? ⋮ → **Raw configuration editor** and paste this (the room cards
+are easiest to add through the UI, which fills in the `zone_id` for you):
+
+```yaml
+views:
+  - title: Heating
+    path: heating
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: custom:smart-heating-overview
+      - type: grid
+        cards:
+          - type: custom:smart-heating-card
+            zone_id: "xxxxxxxx"      # one section per room
+```
+
+### Step 5 - Fine-tune
+
+- **House-wide**: in the overview card tap ⚙ **Integration settings**. You see
+  every setting in groups (Solar surplus, Savings, Dynamic pre-heating,
+  Notifications, …). Every group has a **?** with an explanation, and
+  **Guide** opens the whole built-in guide.
+- **Per room**: tap the gear on the room card - temperatures, schedule (when
+  Day and Night start), switches (pre-heating, fireplace, solar), solar
+  priority and Boost.
+- **Savings** are off by default (only the frost forecast is on). Switch on
+  the ones you want in the Savings group; each room can opt out.
+
+### Step 6 - Check that it works
+
+- The room card shows **Heating / Not heating** and a short **reason** below
+  (e.g. *Auto: nobody home - setback (Min)*). If something looks wrong, the
+  reason usually tells you why.
+- The 24 h chart fills up during the first day. **Warm-ups** need a few
+  heating cycles before they learn. **Statistics** need the energy meters.
+- Faults (a device unavailable, a room not reaching its target) appear in
+  the overview card and as notifications.
+
+### See a real, working setup
+
+[docs/example-config.md](docs/example-config.md) shows the author's own
+house - six rooms, floor heating, one AC, a fireplace, solar with a battery
+and a two-rate tariff - with every setting, why it is set that way, and the
+dashboard YAML.
+
+### Let an AI assistant set it up with you
+
+If you use Claude (or another AI assistant) with access to your Home
+Assistant, you can paste this prompt. It only proposes the setup and asks
+before it changes anything:
+
+```text
+Help me set up the Smart Heating integration (https://github.com/tomasbobala/smart_heating)
+in my Home Assistant. Read its README first, especially "Getting started", and the example
+configuration in docs/example-config.md.
+
+1. List my rooms and, for each, the climate entities (floor thermostats, ACs), relays,
+   temperature, humidity, power (W) and energy (kWh) sensors that belong to it.
+2. Find the house-wide entities: outdoor temperature, tariff, fireplace temperature,
+   solar production / grid / battery power and battery %, weather, people (person.*)
+   and notify targets. For the solar sensors, look at the live values and tell me
+   whether grid export is negative and battery charging is positive.
+3. Propose the global settings and one zone per room (name, zone type, thermostat,
+   AC or radiator, people, floor sensor, meters) as a table, with a short reason
+   for anything that is not obvious.
+4. Propose a separate "Heating" dashboard (sections view: the overview card full
+   width on top, one room card per room) as YAML.
+
+Don't change anything until I confirm. Then walk me through entering it in
+Settings → Devices & services → Smart Heating → Configure, step by step.
+```
+
+---
+
 ## Contents
 
+- [Getting started (step by step)](#getting-started-step-by-step)
 - [Heat now (boost)](#heat-now-boost)
 - [Start heating (coming home)](#start-heating-coming-home)
 - [Savings](#savings)

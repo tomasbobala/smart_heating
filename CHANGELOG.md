@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.02b1 (beta)
+Documentation and the built-in guide.
+- **Getting started (step by step)** in the README (EN and SK) for people new
+  to Home Assistant: what the three parts are (integration, overview card,
+  room card), what you need, installing, house-wide settings, rooms, a
+  dashboard of its own, fine-tuning and checking that it works.
+- **Example configuration from a real house** (`docs/example-config.md`,
+  `docs/example-config.sk.md`) with every setting and the dashboard YAML.
+- **Prompt for an AI assistant** (e.g. Claude) that proposes the setup and asks
+  before changing anything.
+- **Guide in the overview card**: new articles *How it fits together*, *Start
+  heating*, *General* (fireplace, emergency temperature, holiday), *Cooling*,
+  *Dynamic pre-heating* and *Notifications*; clearer texts; every settings
+  group opens its own article; **Guide** opens the introduction; a link to the
+  full guide on GitHub.
+- **Integration forms** (setup, menu, Global settings, Add / Edit zone) link to
+  the step-by-step guide.
+- **Zone type** options are translated (they were Slovak without diacritics
+  in every language).
+- README screenshots from live data with the solar cascade running.
+
 ## 2026.12.01
 First stable release after 0.28.2, now with **calendar versions**
 `YEAR.MONTH.RELEASE` (e.g. `2026.12.01`, next one in the same month

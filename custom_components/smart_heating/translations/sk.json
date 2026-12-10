@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Smart Heating - globálne nastavenia",
-        "description": "Zóny pridáš neskôr cez Nastavenia integrácie.",
+        "description": "Zóny pridáš neskôr cez Nastavenia integrácie.\n\n[Návod krok za krokom na GitHube]({docs_url_sk})",
         "data": {
           "outdoor_sensor": "Senzor vonkajšej teploty",
           "tariff_entity": "Entita tarify / povolenie kúrenia (on = povolené)",
@@ -60,6 +60,7 @@
     "step": {
       "init": {
         "title": "Smart Heating - správa",
+        "description": "[Návod krok za krokom a ukážková konfigurácia na GitHube]({docs_url_sk})",
         "menu_options": {
           "global": "Globálne nastavenia",
           "add_zone": "Pridať zónu",
@@ -70,6 +71,7 @@
       },
       "global": {
         "title": "Globálne nastavenia",
+        "description": "Smart Heating verzia {version}\n\n[Návod krok za krokom na GitHube]({docs_url_sk})",
         "data": {
           "outdoor_sensor": "Senzor vonkajšej teploty",
           "tariff_entity": "Entita tarify / povolenie kúrenia (on = povolené)",
@@ -144,11 +146,11 @@
           "eco_prichod_km": "Príchod domov: vzdialenosť (km)",
           "eco_mraz_mierny": "Úspory: vonku pod hranicou Min + X namiesto komfortu",
           "eco_mraz_plus": "Mierny útlm v mraze: Min + (°C)"
-        },
-        "description": "Smart Heating verzia {version}"
+        }
       },
       "add_zone": {
         "title": "Nová zóna",
+        "description": "Jedna zóna = jedna izba. Vyber typ zóny a jej termostat, pridaj ľudí, ktorí tam bývajú, a voliteľne merače príkonu a energie. [Návod]({docs_url_sk})",
         "data": {
           "name": "Názov zóny",
           "zone_type": "Typ zóny",
@@ -178,6 +180,7 @@
       },
       "edit_zone": {
         "title": "Upraviť zónu",
+        "description": "Jedna zóna = jedna izba. Vyber typ zóny a jej termostat, pridaj ľudí, ktorí tam bývajú, a voliteľne merače príkonu a energie. [Návod]({docs_url_sk})",
         "data": {
           "zone_id": "Zóna",
           "name": "Názov zóny",
@@ -372,6 +375,15 @@
     "pv_soc_no_gap": {
       "title": "Kaskáda FVE: štart SOC nie je nad stop SOC",
       "description": "Štart SOC batérie ({start} %) nie je vyšší ako stop SOC ({stop} %). Keď batéria kolíše okolo tejto hodnoty, kúrenie z FVE sa stále zapína a vypína (relé termostatov cvakajú). Nastav stop SOC aspoň o 5 % nižšie v Smart Heating → Konfigurovať → Globálne nastavenia."
+    }
+  },
+  "selector": {
+    "zone_type": {
+      "options": {
+        "floor": "Len podlahové kúrenie",
+        "floor_ac": "Najprv klíma (kúrenie aj chladenie) + podlaha ako záloha",
+        "radiator_floor": "Radiátor na vzduch + podlaha samostatne (napr. kúpeľňa)"
+      }
     }
   }
 }
