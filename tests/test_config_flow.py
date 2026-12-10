@@ -341,6 +341,32 @@ async def test_forms_link_to_the_guide(hass):
             assert key in tr["options"]["step"][step]["description"], (lang, step)
 
 
+def test_translations_keep_the_english_placeholders():
+    """HA zahodi preklad, ktory ma ine {placeholdery} ako anglicky text, a ukaze
+    anglictinu (helpers/translation.py _validate_placeholders). Kazdy SK text
+    musi mat presne tie iste placeholdery ako EN."""
+    import json
+    import string
+    from pathlib import Path
+
+    def flat(d, p=""):
+        for k, v in d.items():
+            if isinstance(v, dict):
+                yield from flat(v, p + k + ".")
+            else:
+                yield p + k, v
+
+    def ph(s):
+        return {t[1] for t in string.Formatter().parse(s) if t[1] is not None}
+
+    root = Path(__file__).parents[1] / "custom_components" / "smart_heating" / "translations"
+    en = dict(flat(json.loads((root / "en.json").read_text())))
+    for f in root.glob("*.json"):
+        tr = dict(flat(json.loads(f.read_text())))
+        bad = [k for k in tr if k in en and ph(tr[k]) != ph(en[k])]
+        assert not bad, (f.name, bad)
+
+
 async def test_zone_type_labels_are_translated(hass):
     """Typ zony ma preklady (EN aj SK), nie natvrdo slovenske popisky bez diakritiky."""
     import json

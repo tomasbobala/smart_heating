@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.02
+Documentation and the built-in guide. Same as 2026.12.02b1, plus:
+- **Fix:** the Slovak descriptions of the integration forms showed in English
+  (Home Assistant drops a translation whose placeholders differ from the
+  English text). Every form now links the guide in both languages.
+- New screenshots of the Global settings and Edit zone forms.
+
 ## 2026.12.02b1 (beta)
 Documentation and the built-in guide.
 - **Getting started (step by step)** in the README (EN and SK) for people new

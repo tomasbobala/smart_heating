@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Smart Heating - globálne nastavenia",
-        "description": "Zóny pridáš neskôr cez Nastavenia integrácie.\n\n[Návod krok za krokom na GitHube]({docs_url_sk})",
+        "description": "Zóny pridáš neskôr cez Nastavenia integrácie.\n\n[Návod krok za krokom na GitHube]({docs_url_sk}) · [in English]({docs_url})",
         "data": {
           "outdoor_sensor": "Senzor vonkajšej teploty",
           "tariff_entity": "Entita tarify / povolenie kúrenia (on = povolené)",
@@ -60,7 +60,7 @@
     "step": {
       "init": {
         "title": "Smart Heating - správa",
-        "description": "[Návod krok za krokom a ukážková konfigurácia na GitHube]({docs_url_sk})",
+        "description": "[Návod krok za krokom a ukážková konfigurácia na GitHube]({docs_url_sk}) · [in English]({docs_url})",
         "menu_options": {
           "global": "Globálne nastavenia",
           "add_zone": "Pridať zónu",
@@ -71,7 +71,7 @@
       },
       "global": {
         "title": "Globálne nastavenia",
-        "description": "Smart Heating verzia {version}\n\n[Návod krok za krokom na GitHube]({docs_url_sk})",
+        "description": "Smart Heating verzia {version}\n\n[Návod krok za krokom na GitHube]({docs_url_sk}) · [in English]({docs_url})",
         "data": {
           "outdoor_sensor": "Senzor vonkajšej teploty",
           "tariff_entity": "Entita tarify / povolenie kúrenia (on = povolené)",
@@ -150,7 +150,7 @@
       },
       "add_zone": {
         "title": "Nová zóna",
-        "description": "Jedna zóna = jedna izba. Vyber typ zóny a jej termostat, pridaj ľudí, ktorí tam bývajú, a voliteľne merače príkonu a energie. [Návod]({docs_url_sk})",
+        "description": "Jedna zóna = jedna izba. Vyber typ zóny a jej termostat, pridaj ľudí, ktorí tam bývajú, a voliteľne merače príkonu a energie. [Návod]({docs_url_sk}) · [in English]({docs_url})",
         "data": {
           "name": "Názov zóny",
           "zone_type": "Typ zóny",
@@ -180,7 +180,7 @@
       },
       "edit_zone": {
         "title": "Upraviť zónu",
-        "description": "Jedna zóna = jedna izba. Vyber typ zóny a jej termostat, pridaj ľudí, ktorí tam bývajú, a voliteľne merače príkonu a energie. [Návod]({docs_url_sk})",
+        "description": "Jedna zóna = jedna izba. Vyber typ zóny a jej termostat, pridaj ľudí, ktorí tam bývajú, a voliteľne merače príkonu a energie. [Návod]({docs_url_sk}) · [in English]({docs_url})",
         "data": {
           "zone_id": "Zóna",
           "name": "Názov zóny",

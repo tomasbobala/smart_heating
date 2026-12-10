@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Smart Heating - global settings",
-        "description": "Add zones later via the integration's Configure options.\n\n[Step-by-step guide on GitHub]({docs_url})",
+        "description": "Add zones later via the integration's Configure options.\n\n[Step-by-step guide on GitHub]({docs_url}) · [po slovensky]({docs_url_sk})",
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
           "tariff_entity": "Tariff / heating allowed entity (on = allowed)",
@@ -60,7 +60,7 @@
     "step": {
       "init": {
         "title": "Smart Heating - manage",
-        "description": "[Step-by-step guide and example configuration on GitHub]({docs_url})",
+        "description": "[Step-by-step guide and example configuration on GitHub]({docs_url}) · [po slovensky]({docs_url_sk})",
         "menu_options": {
           "global": "Global settings",
           "add_zone": "Add zone",
@@ -71,7 +71,7 @@
       },
       "global": {
         "title": "Global settings",
-        "description": "Smart Heating version {version}\n\n[Step-by-step guide on GitHub]({docs_url})",
+        "description": "Smart Heating version {version}\n\n[Step-by-step guide on GitHub]({docs_url}) · [po slovensky]({docs_url_sk})",
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
           "tariff_entity": "Tariff / heating allowed entity (on = allowed)",
@@ -150,7 +150,7 @@
       },
       "add_zone": {
         "title": "New zone",
-        "description": "One zone = one room. Pick the zone type and its thermostat, add the people who live there and, optionally, the power and energy meters. [Guide]({docs_url})",
+        "description": "One zone = one room. Pick the zone type and its thermostat, add the people who live there and, optionally, the power and energy meters. [Guide]({docs_url}) · [po slovensky]({docs_url_sk})",
         "data": {
           "name": "Zone name",
           "zone_type": "Zone type",
@@ -180,7 +180,7 @@
       },
       "edit_zone": {
         "title": "Edit zone",
-        "description": "One zone = one room. Pick the zone type and its thermostat, add the people who live there and, optionally, the power and energy meters. [Guide]({docs_url})",
+        "description": "One zone = one room. Pick the zone type and its thermostat, add the people who live there and, optionally, the power and energy meters. [Guide]({docs_url}) · [po slovensky]({docs_url_sk})",
         "data": {
           "zone_id": "Zone",
           "name": "Zone name",
