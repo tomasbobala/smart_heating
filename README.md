@@ -56,8 +56,9 @@ Smart Heating is made of **three parts** that work together:
 | **The integration** | The brain. It decides which room heats or cools and switches your thermostats, AC and relays. | Settings → Devices & services → Smart Heating |
 | **Overview card** (`custom:smart-heating-overview`) | One card for the whole house: outside temperature, who is home, solar, tariff, fireplace, the **Start heating** button, **Statistics**, **Warm-ups** and the **integration settings** with a built-in **Guide**. | your dashboard |
 | **Room card** (`custom:smart-heating-card`) | One card per room: temperature with a 24 h chart, target − / +, mode, **Boost**, **Turn off** and the room's own settings (gear icon). | your dashboard |
+| *Optional:* **Audit card** (`custom:smart-heating-audit`) | How heating went over 7 or 30 days: comfort per room, heating time, consumption by day, what held heating back and recommendations. | your dashboard |
 
-Both cards come with the integration - HACS installs them and Home Assistant
+All cards come with the integration - HACS installs them and Home Assistant
 loads them by itself. You never copy files or add resources by hand.
 
 **We recommend a dashboard of its own** for Smart Heating. The cards are
@@ -882,7 +883,38 @@ grid_options:
   columns: full
 ```
 
-Both cards only re-render when something they display actually changes (not
+### Audit card - `custom:smart-heating-audit`
+
+How heating went over the last **7 or 30 days** (switch at the top). It needs
+no configuration:
+
+- **Summary** - consumption (and how much came from solar), comfort (share of
+  time at or above target), heating time of the house (at least one room) and
+  kWh per degree-day
+- **Rooms** - average temperature, average difference from target, share of
+  time more than 0.5 °C below target, heating hours, heating starts per day and
+  kWh
+- **Consumption by day** - stacked by room; tap a day for details
+- **What held heating back** - share of time the rooms were stopped by the
+  fireplace, the tariff, nobody home, the floor limit or Off / manual
+- **Recommendations** - e.g. a room often below target while the tariff blocks
+  it, a room that barely heats because it gets heat from around it, short
+  cycles, the biggest consumer, current faults
+
+It reads hourly long-term statistics and the history of the
+`binary_sensor.…_v_chode` and `sensor.…_stav` states without attributes, at
+most every 15 minutes. Heating time and starts cover only as many days as the
+recorder keeps history (10 days by default); the card says so.
+
+```yaml
+type: custom:smart-heating-audit
+days: 7                        # optional: 7 | 30
+zones: ["xxxxxxxx"]            # optional, default = all zones
+grid_options:
+  columns: full
+```
+
+All cards only re-render when something they display actually changes (not
 on every state change in the whole of Home Assistant) - important for
 performance with many cards on one dashboard. History and statistics are
 fetched at most every 10-15 minutes.

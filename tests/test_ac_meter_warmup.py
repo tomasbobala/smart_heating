@@ -181,11 +181,16 @@ async def test_dynamic_day_start_earlier_and_latched(hass):
         d = c._dynamic_preheat(Z, current=19.0, **args)
     assert d["day_early"] is True
     with patch.object(dt_util, "now", return_value=at(5, 50)):
-        d = c._dynamic_preheat(Z, current=20.9, **args)      # takmer nahriate - predstih 0, ale drží sa
-    assert d["lead"] == 0 and d["day_early"] is True
+        d = c._dynamic_preheat(Z, current=20.9, **args)      # takmer nahriate - drží sa
+    # predstih ostáva ten zo spustenia (dôvod nesmie skákať 30 -> 0 min s teplotou)
+    assert d["lead"] == 30 and d["day_early"] is True and d["start_day"] == "05:30"
+    with patch.object(dt_util, "now", return_value=at(5, 51)):
+        d = c._dynamic_preheat(Z, current=20.4, **args)      # teplota kolíše o 0,5 °C
+    assert d["lead"] == 30 and d["start_day"] == "05:30"
     with patch.object(dt_util, "now", return_value=at(6, 0)):
         d = c._dynamic_preheat(Z, current=21.0, **args)      # riadny začiatok dňa - posun končí
     assert d["day_early"] is False
+    assert not c._rt(Z).get("dyn_latch_lead")
 
 
 async def test_dynamic_preheat_before_arrival_only_when_away(hass):

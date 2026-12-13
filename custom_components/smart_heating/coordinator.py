@@ -2910,8 +2910,12 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "day_early": False, "preheat_early": False, "start_day": None, "start_preheat": None,
         }
         latch = rt.setdefault("dyn_latch", {})
+        # predstih v okamihu spustenia: kym posun bezi, dovod ukazuje tento cas, nie
+        # prepocet z aktualnej teploty (ten skakal 57/69/0 min pri kazdom vykyve o 0,5 °C)
+        latch_lead = rt.setdefault("dyn_latch_lead", {})
         if not enabled or not model["ready"] or current is None or den is None:
             latch.clear()
+            latch_lead.clear()
             return info
         deficit = den - current
         lead = 0
@@ -2929,13 +2933,20 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             if not allowed or now >= start:
                 if latch.get(kind) == today and now >= start:
                     latch.pop(kind, None)
+                    latch_lead.pop(kind, None)
                 if not allowed:
                     latch.pop(kind, None)
+                    latch_lead.pop(kind, None)
                 return False
             if latch.get(kind) == today:
+                fixed = latch_lead.get(kind)
+                if fixed:
+                    info["lead"] = fixed
+                    info[f"start_{kind}"] = (start - timedelta(minutes=fixed)).strftime("%H:%M")
                 return True
             if lead and start - timedelta(minutes=lead) <= now:
                 latch[kind] = today
+                latch_lead[kind] = lead
                 return True
             return False
 

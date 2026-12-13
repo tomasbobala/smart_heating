@@ -56,8 +56,9 @@ Smart Heating tvoria **tri časti**, ktoré fungujú spolu:
 | **Integrácia** | Mozog. Rozhoduje, ktorá izba kúri alebo chladí, a ovláda termostaty, klímy a relé. | Nastavenia → Zariadenia a služby → Smart Heating |
 | **Prehľadová karta** (`custom:smart-heating-overview`) | Jedna karta pre celý dom: vonkajšia teplota, kto je doma, FVE, tarifa, krb, tlačidlo **Začať kúriť**, **Štatistiky**, **Nábehy** a **nastavenia integrácie** so zabudovaným **Návodom**. | tvoj dashboard |
 | **Karta izby** (`custom:smart-heating-card`) | Jedna karta na izbu: teplota s grafom za 24 h, cieľ − / +, režim, **Boost**, **Vypnúť** a vlastné nastavenia izby (koliesko). | tvoj dashboard |
+| *Voliteľne:* **Karta Audit kúrenia** (`custom:smart-heating-audit`) | Ako sa kúrilo za 7 alebo 30 dní: komfort po izbách, čas kúrenia, spotreba po dňoch, čo brzdilo kúrenie a odporúčania. | tvoj dashboard |
 
-Obe karty sú súčasťou integrácie – HACS ich nainštaluje a Home Assistant ich
+Všetky karty sú súčasťou integrácie – HACS ich nainštaluje a Home Assistant ich
 načíta sám. Nič nekopíruješ ani nepridávaš zdroje ručne.
 
 **Odporúčame pre Smart Heating samostatný dashboard.** Karty sú veľké a plné
@@ -876,7 +877,36 @@ grid_options:
   columns: full
 ```
 
-Obe karty prekresľujú obsah **len** keď sa zmení niečo, čo zobrazujú (nie pri
+### Karta Audit kúrenia — `custom:smart-heating-audit`
+
+Ako sa kúrilo za posledných **7 alebo 30 dní** (prepínač hore). Nepotrebuje
+žiadnu konfiguráciu:
+
+- **Súhrn** – spotreba (a koľko z nej bolo z FVE), komfort (podiel času v cieli
+  alebo nad), čas kúrenia domu (aspoň jedna izba) a kWh na stupeňodeň
+- **Izby** – priemerná teplota, priemerný rozdiel oproti cieľu, podiel času viac
+  ako 0,5 °C pod cieľom, hodiny kúrenia, zapnutia za deň a kWh
+- **Spotreba po dňoch** – poskladaná po izbách; ťuknutím na deň sa ukáže detail
+- **Čo brzdilo kúrenie** – podiel času, keď izby zastavil krb, tarifa, nikto
+  doma, limit podlahy alebo Vypnuté / ručne
+- **Odporúčania** – napr. izba často pod cieľom, ktorú blokuje tarifa, izba,
+  ktorá takmer nekúri, lebo má teplo z okolia, krátke cykly, najväčší
+  spotrebič, aktuálne poruchy
+
+Číta hodinové dlhodobé štatistiky a históriu stavov `binary_sensor.…_v_chode`
+a `sensor.…_stav` bez atribútov, najviac raz za 15 minút. Čas kúrenia a
+zapnutia pokrývajú len toľko dní, koľko drží história recordera (predvolene
+10 dní); karta to uvedie.
+
+```yaml
+type: custom:smart-heating-audit
+days: 7                        # voliteľné: 7 | 30
+zones: ["xxxxxxxx"]            # voliteľné, predvolene všetky zóny
+grid_options:
+  columns: full
+```
+
+Všetky karty prekresľujú obsah **len** keď sa zmení niečo, čo zobrazujú (nie pri
 každej zmene v celom Home Assistant) — dôležité pre výkon pri väčšom počte
 kariet na dashboarde. História a štatistiky sa načítavajú najviac raz za
 10–15 minút. Sekcie Sezóna/Chladenie/AC nastavenia sa zobrazujú **len** pre

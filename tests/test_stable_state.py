@@ -98,3 +98,16 @@ def test_volatile_and_config_attributes_not_recorded():
     assert {"prebytok_w", "pridanie_za_min"} <= PvCascadeSensor._unrecorded_attributes
     assert {"power_entities", "sources", "presence_entities"} <= ZoneReasonSensor._unrecorded_attributes
     assert "problemy" not in ZoneReasonSensor._unrecorded_attributes
+
+
+def test_jumpy_temperatures_not_recorded():
+    """Teplota podlahy skace medzi dvoma hodnotami (aj 100x za hodinu); kazda zmena
+    atributu zapisala cely riadok termostatu a stavu do recorderu."""
+    from custom_components.smart_heating.climate import SmartHeatingZoneClimate
+    from custom_components.smart_heating.sensor import ZoneReasonSensor
+    assert {"teplota_podlahy", "vonkajsia_teplota", "pocitova_teplota", "dovod"} \
+        <= SmartHeatingZoneClimate._unrecorded_attributes
+    assert {"floor_temperature", "outdoor_temperature", "felt_temperature", "humidity", "dew_point"} \
+        <= ZoneReasonSensor._unrecorded_attributes
+    # karta "Kurenie dnes" bez binarnych senzorov cita z historie termostatu hvac_action
+    assert "hvac_action" not in SmartHeatingZoneClimate._unrecorded_attributes

@@ -56,6 +56,12 @@ class SmartHeatingZoneClimate(CoordinatorEntity[SmartHeatingCoordinator], Climat
 
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
+    # Teploty podlahy a vonku skacu medzi dvoma hodnotami aj 100x za hodinu a kazda
+    # zmena atributu zapisala do recorderu cely riadok termostatu (~4 000 denne na zonu).
+    # Ich historiu maju zdrojove senzory; karta z historie termostatu cita len hvac_action.
+    _unrecorded_attributes = frozenset({
+        "teplota_podlahy", "vonkajsia_teplota", "pocitova_teplota", "dovod",
+    })
 
     def __init__(self, coordinator: SmartHeatingCoordinator, zone_id: str, zone_conf: dict) -> None:
         super().__init__(coordinator)

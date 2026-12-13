@@ -83,6 +83,8 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
         "pv_surplus_entity", "presence_entities", "manual_presence_entities",
         "outdoor_humidity_entity", "outdoor_pressure_entity", "humidity_entity",
         "nabehy", "dynamicke_predkurenie", "next_block", "uspory",
+        # menia sa casto (teplota podlahy skace aj 100x za hodinu) - historiu maju zdrojove senzory
+        "floor_temperature", "outdoor_temperature", "felt_temperature", "humidity", "dew_point",
     })
 
     def __init__(self, coordinator: SmartHeatingCoordinator, zone_id: str, zone_name: str) -> None:

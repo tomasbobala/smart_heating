@@ -8,6 +8,11 @@
  *   name: "Living room"   # optional, otherwise uses the climate entity's name
  *   language: auto        # optional: auto | en | sk  (auto = follow HA language)
  *
+ * Audit card (7 / 30 days: comfort, heating time, consumption, recommendations):
+ *   type: custom:smart-heating-audit
+ *   days: 7                 # optional: 7 | 30
+ *   zones: ["287f437c", ...] # optional, default = all zones
+ *
  * Overview card (whole house):
  *   type: custom:smart-heating-overview
  *   outdoor_entity: sensor.outdoor_temperature   # optional, default = the integration's outdoor sensor
@@ -23,7 +28,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "2026.12.02";
+const CARD_VERSION = "2026.12.03b1";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -408,6 +413,53 @@ const I18N = {
   wu_note: { en: "Measured by the thermostat sensor, so warm-ups may look faster than the real room. Solar surplus storage steps are not counted. Max. lead and margin are in Integration settings.",
     sk: "Meria sa senzor termostatu, nábehy preto môžu vyzerať rýchlejšie než v skutočnej izbe. Kroky akumulácie FVE sa nezapočítavajú. Max. predstih a rezerva sú v Nastaveniach integrácie." },
   ov_cooled_today: { en: "Cooling today", sk: "Chladenie dnes" },
+
+  // karta Audit kurenia
+  au_title: { en: "Heating audit", sk: "Audit kúrenia" },
+  au_days: { en: "{n} days", sk: "{n} dní" },
+  au_total: { en: "Consumption", sk: "Spotreba" },
+  au_from_pv: { en: "{kwh} from solar", sk: "z FVE {kwh}" },
+  au_comfort: { en: "Comfort", sk: "Komfort" },
+  au_comfort_sub: { en: "time at or above target", sk: "času v cieli alebo nad" },
+  au_heating: { en: "Heating", sk: "Kúrenie" },
+  au_heating_sub: { en: "at least one room", sk: "aspoň jedna izba" },
+  au_heating_hist: { en: "last {n} days (history kept)", sk: "za {n} dní (toľko drží história)" },
+  au_eff: { en: "kWh / degree-day", sk: "kWh / stupeňodeň" },
+  au_rooms: { en: "Rooms", sk: "Izby" },
+  au_col_room: { en: "Room", sk: "Izba" },
+  au_col_avg: { en: "Avg", sk: "Ø" },
+  au_col_dev: { en: "vs target", sk: "vs cieľ" },
+  au_col_below: { en: "below", sk: "pod" },
+  au_col_heat: { en: "heats", sk: "kúri" },
+  au_col_starts: { en: "starts/d", sk: "zap./deň" },
+  au_col_kwh: { en: "kWh", sk: "kWh" },
+  au_tip_below: { en: "Share of time more than 0.5 °C below target", sk: "Podiel času viac ako 0,5 °C pod cieľom" },
+  au_tip_starts: { en: "Heating starts per day", sk: "Zapnutí kúrenia za deň" },
+  au_by_day: { en: "Consumption by day", sk: "Spotreba po dňoch" },
+  au_blockers: { en: "What held heating back", sk: "Čo brzdilo kúrenie" },
+  au_blockers_sub: { en: "share of time, average of rooms", sk: "podiel času, priemer izieb" },
+  au_cat_krb: { en: "Fireplace", sk: "Krb" },
+  au_cat_tariff: { en: "Tariff", sk: "Tarifa" },
+  au_cat_away: { en: "Nobody home", sk: "Nikto doma" },
+  au_cat_floor: { en: "Floor limit", sk: "Limit podlahy" },
+  au_cat_off: { en: "Off / manual", sk: "Vypnuté / ručne" },
+  au_cat_normal: { en: "Normal", sk: "Normálne" },
+  au_recs: { en: "Recommendations", sk: "Odporúčania" },
+  au_rec_ok: { en: "Everything looks fine – rooms hold their targets.", sk: "Všetko vyzerá v poriadku – izby držia ciele." },
+  au_rec_below_tariff: { en: "{zone} is {p} % of the time below target and the tariff blocks it {t} % of the time. Raise the pre-heat before the high tariff or lower the target.",
+    sk: "{zone} je {p} % času pod cieľom a tarifa ju blokuje {t} % času. Zvýš predhrev pred VT alebo zníž cieľ." },
+  au_rec_below: { en: "{zone} is {p} % of the time below target. Check the heating power, the target or the warm-up times.",
+    sk: "{zone} je {p} % času pod cieľom. Skontroluj výkon kúrenia, cieľ alebo časy nábehu." },
+  au_rec_warm: { en: "{zone} heats only {h} % of the time and is mostly over 1 °C above target – the heat comes from around it (fireplace, other rooms).",
+    sk: "{zone} kúri len {h} % času a väčšinou je o viac ako 1 °C nad cieľom – teplo má z okolia (krb, susedné izby)." },
+  au_rec_cycles: { en: "{zone} starts heating {n} times a day – short cycles. Check the thermostat hysteresis.",
+    sk: "{zone} zapína kúrenie {n}-krát za deň – krátke cykly. Skontroluj hysteréziu termostatu." },
+  au_rec_top: { en: "{zone} uses {p} % of the heating energy.", sk: "{zone} spotrebuje {p} % energie na kúrenie." },
+  au_rec_problem: { en: "{zone}: {problem}", sk: "{zone}: {problem}" },
+  au_tap_hint: { en: "Tap a day for details.", sk: "Ťukni na deň pre detail." },
+  au_no_zones: { en: "No Smart Heating zones found.", sk: "Nenašli sa žiadne zóny Smart Heating." },
+  au_note: { en: "From long-term statistics (hourly) and the history of the heating and reason sensors. Refreshes every 15 min.",
+    sk: "Z dlhodobých štatistík (po hodinách) a histórie senzorov v chode a dôvodu. Obnovuje sa každých 15 min." },
 };
 
 const STATS_REFRESH_MS = 15 * 60 * 1000;
@@ -4148,6 +4200,455 @@ function runtimeUnion(res, ids, t0, t1, onAction) {
   return { heat: sum(heat), cool: sum(cool) };
 }
 
+// ============================================================== KARTA AUDIT KURENIA
+
+const AUDIT_COLORS = ["#4fa3ff", "#ff8a3d", "#2fbf9b", "#f2b84b", "#ee7fac", "#9887ef", "#e5484d", "#8bc34a"];
+const AUDIT_CATS = ["krb", "tariff", "away", "floor", "off"];
+
+/** Kategoria dovodu (text stavu zony v SK alebo EN) - co brzdilo kurenie. */
+function auditReasonCat(text) {
+  const s = String(text || "");
+  if (/krb|fireplace/i.test(s)) return "krb";
+  if (/tarif/i.test(s)) return "tariff";
+  if (/podlah|floor/i.test(s) && /STOP|chladne|cooling down/i.test(s)) return "floor";
+  if (/nikto doma|nobody home|dovolenka|holiday/i.test(s)) return "away";
+  if (/Vypnut|Off mode|off until|ručne|manually/i.test(s)) return "off";
+  return "normal";
+}
+
+/** Useky historie [od, do, stav] orezane na <t0, t1>. */
+function auditSegments(rows, t0, t1) {
+  const out = [];
+  let cur = null, since = null;
+  for (const r of rows || []) {
+    const t = Math.max(t0, tsOf(r.lu ?? r.last_updated ?? r.lc ?? r.last_changed));
+    if (isNaN(t) || t > t1) continue;
+    const s = r.s ?? r.state;
+    if (since != null && s !== cur) { if (t > since) out.push([since, t, cur]); since = t; cur = s; }
+    else if (since == null) { since = t; cur = s; }
+  }
+  if (since != null && t1 > since) out.push([since, t1, cur]);
+  return out;
+}
+
+/** Vypocet auditu (cista funkcia - testovatelna).
+ * stats: odpoved recorder/statistics_during_period (period hour), hist: history (no_attributes).
+ * o.zones: [{id, name, energy: [...], tempId, targetId, onId, reasonId, problems: [...]}] */
+function computeAudit(stats, hist, o) {
+  const DAY = 86400000;
+  const t0 = o.start, t1 = o.end;
+  const rowsOf = (id) => (stats && stats[id]) || [];
+  const inRange = (r) => { const t = tsOf(r.start); return t >= t0 && t < t1; };
+  const dayIdx = (t) => {
+    const d = new Date(t); d.setHours(0, 0, 0, 0);
+    return Math.round((d.getTime() - t0) / DAY);
+  };
+  const days = [];
+  for (let i = 0; i < o.days; i++) days.push({ t: t0 + i * DAY + 43200000, byZone: {}, total: 0 });
+  // stupnodni z hodinovych priemerov vonku
+  let hdd = 0;
+  for (const r of rowsOf(o.outdoorId)) if (inRange(r) && r.mean != null) hdd += Math.max(0, HDD_BASE - Number(r.mean)) / 24;
+  const fve = o.fveId ? rowsOf(o.fveId).filter(inRange).reduce((a, r) => a + Math.max(0, Number(r.change) || 0), 0) : null;
+  // Historia stavov siaha len tak daleko, ako ju recorder drzi (predvolene 10 - 14 dni);
+  // cas kurenia a zapnutia sa preto ratia len za pokryte obdobie.
+  let h0 = t1;
+  for (const z of o.zones) {
+    const r = ((hist || {})[z.onId] || [])[0];
+    const t = r ? tsOf(r.lu ?? r.last_updated ?? r.lc ?? r.last_changed) : NaN;
+    if (!isNaN(t)) h0 = Math.min(h0, Math.max(t0, t));
+  }
+  if (h0 >= t1) h0 = t0;
+  const histMs = Math.max(3600000, t1 - h0);
+  const elapsedDays = histMs / DAY;
+  let total = 0, comfortOk = 0, comfortN = 0;
+  const rows = o.zones.map((z, zi) => {
+    // spotreba po dnoch
+    let kwh = 0;
+    for (const id of z.energy || []) {
+      for (const r of rowsOf(id)) {
+        if (!inRange(r) || r.change == null) continue;
+        const v = Number(r.change);
+        if (isNaN(v)) continue;
+        kwh += v;
+        const di = dayIdx(tsOf(r.start));
+        if (days[di]) { days[di].byZone[z.id] = (days[di].byZone[z.id] || 0) + v; days[di].total += v; }
+      }
+    }
+    total += kwh;
+    // teplota vs ciel (hodinove priemery)
+    const target = {};
+    for (const r of rowsOf(z.targetId)) if (inRange(r) && r.mean != null) target[tsOf(r.start)] = Number(r.mean);
+    let n = 0, sum = 0, dev = 0, below = 0, above1 = 0, nT = 0;
+    for (const r of rowsOf(z.tempId)) {
+      if (!inRange(r) || r.mean == null) continue;
+      const t = Number(r.mean);
+      n++; sum += t;
+      const c = target[tsOf(r.start)];
+      if (c == null) continue;
+      nT++; dev += t - c;
+      if (t < c - DELTA_OK) below++;
+      if (t > c + 1) above1++;
+    }
+    comfortOk += nT - below; comfortN += nT;
+    // v chode: hodiny a zapnutia
+    let heatMs = 0, starts = 0, prev = null;
+    for (const [a, b, s] of auditSegments((hist || {})[z.onId], t0, t1)) {
+      if (s === "on") { heatMs += b - a; if (prev !== null && prev !== "on") starts++; }
+      prev = s;
+    }
+    // co brzdilo kurenie (cas podla kategorie dovodu)
+    const cats = {};
+    let catMs = 0;
+    for (const [a, b, s] of auditSegments((hist || {})[z.reasonId], t0, t1)) {
+      if (s == null || s === "unavailable" || s === "unknown") continue;
+      const k = auditReasonCat(s);
+      cats[k] = (cats[k] || 0) + (b - a);
+      catMs += b - a;
+    }
+    const share = {};
+    for (const k of [...AUDIT_CATS, "normal"]) share[k] = catMs > 0 ? (cats[k] || 0) / catMs : 0;
+    return {
+      id: z.id, name: z.name, color: AUDIT_COLORS[zi % AUDIT_COLORS.length], kwh,
+      avg: n ? sum / n : null, dev: nT ? dev / nT : null,
+      below: nT ? below / nT : null, above1: nT ? above1 / nT : null,
+      heatH: heatMs / 3600000, heatShare: heatMs / histMs,
+      startsPerDay: starts / elapsedDays, cats: share, catKnown: catMs > 0, problems: z.problems || [],
+    };
+  });
+  for (const r of rows) r.share = total > 0 ? r.kwh / total : 0;
+  // blokatory: priemer podielov izieb s historiou
+  const withCats = rows.filter((r) => r.catKnown);
+  const blockers = {};
+  for (const k of [...AUDIT_CATS, "normal"]) {
+    blockers[k] = withCats.length ? withCats.reduce((a, r) => a + r.cats[k], 0) / withCats.length : 0;
+  }
+  // kurenie domu = zjednotenie casu, ked kurila aspon jedna izba
+  const onIds = o.zones.map((z) => z.onId);
+  const onAction = {};
+  for (const id of onIds) onAction[id] = "heating";
+  const union = runtimeUnion(hist || {}, onIds, h0, t1, onAction);
+  // odporucania
+  const recs = [];
+  for (const r of rows) for (const p of r.problems) recs.push({ level: "warn", key: "au_rec_problem", vars: { zone: r.name, problem: p } });
+  for (const r of rows) {
+    if (r.below != null && Math.round(r.below * 100) >= 10) {     // rovnako ako zobrazene percento
+      const t = r.cats.tariff || 0;
+      recs.push(t >= 0.1
+        ? { level: "warn", key: "au_rec_below_tariff", vars: { zone: r.name, p: Math.round(r.below * 100), t: Math.round(t * 100) } }
+        : { level: "warn", key: "au_rec_below", vars: { zone: r.name, p: Math.round(r.below * 100) } });
+    }
+  }
+  for (const r of rows) {
+    if (r.above1 != null && r.above1 >= 0.5 && r.heatShare < 0.05) {
+      const h = Math.round(r.heatShare * 100);
+      recs.push({ level: "info", key: "au_rec_warm", vars: { zone: r.name, h: h < 1 ? "<1" : h } });
+    }
+    if (r.startsPerDay > 30) recs.push({ level: "info", key: "au_rec_cycles", vars: { zone: r.name, n: Math.round(r.startsPerDay) } });
+  }
+  const top = rows.slice().sort((a, b) => b.share - a.share)[0];
+  if (top && rows.length > 2 && top.share >= 0.35) recs.push({ level: "info", key: "au_rec_top", vars: { zone: top.name, p: Math.round(top.share * 100) } });
+  if (!recs.length) recs.push({ level: "ok", key: "au_rec_ok", vars: {} });
+  return {
+    total, fve, hdd, eff: hdd >= 1 ? total / hdd : null,
+    comfort: comfortN ? comfortOk / comfortN : null,
+    heatH: union.heat / 60, histDays: h0 > t0 + 3600000 ? Math.max(1, Math.round((t1 - h0) / DAY)) : null,
+    rows, blockers, days, recs,
+  };
+}
+
+/** SVG graf spotreby po dnoch, stlpce poskladane z izieb. */
+function auditChartSvg(au, W, lang, sel) {
+  const H = 150, padL = 34, padB = 20, padT = 8;
+  const max = Math.max(0.1, ...au.days.map((d) => d.total));
+  const step = niceStep(max);
+  const top = Math.ceil(max / step) * step;
+  const n = au.days.length;
+  const slot = (W - padL) / n;
+  const bw = Math.max(3, Math.min(22, slot * 0.66));
+  const y = (v) => padT + (H - padT - padB) * (1 - v / top);
+  let g = "";
+  for (let v = 0; v <= top + 1e-9; v += step) {
+    g += `<line x1="${padL}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/>` +
+      `<text x="${padL - 4}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end" class="ax">${esc(fmtShort(v, lang))}</text>`;
+  }
+  const wd = { sk: ["Ne", "Po", "Ut", "St", "Št", "Pi", "So"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
+  const every = n <= 10 ? 1 : Math.ceil(n / 8);
+  let bars = "";
+  au.days.forEach((d, i) => {
+    const x = padL + i * slot + (slot - bw) / 2;
+    let acc = 0;
+    for (const r of au.rows) {
+      const v = d.byZone[r.id] || 0;
+      if (v <= 0) continue;
+      const y1 = y(acc + v), y0 = y(acc);
+      bars += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1 - 1).toFixed(1)}" fill="${r.color}" rx="1.5"/>`;
+      acc += v;
+    }
+    const dt = new Date(d.t);
+    if ((n - 1 - i) % every === 0) {          // od posledneho dna, aby sa popisy neprekryvali
+      const lbl = n <= 7 ? (wd[lang] || wd.en)[dt.getDay()] : `${dt.getDate()}.${dt.getMonth() + 1}.`;
+      bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" class="ax${sel === i ? " on" : ""}">${esc(lbl)}</text>`;
+    }
+    bars += `<rect x="${(padL + i * slot).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" class="hit${sel === i ? " on" : ""}" data-i="${i}"/>`;
+  });
+  return `<svg class="sha-chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${g}${bars}</svg>`;
+}
+
+class SmartHeatingAudit extends HTMLElement {
+  constructor() {
+    super();
+    this._config = {};
+    this._data = null;
+    this._fetchedAt = 0;
+    this._loading = false;
+    this._sel = null;
+  }
+
+  setConfig(config) {
+    if (config.zones != null && !Array.isArray(config.zones)) {
+      throw new Error("smart-heating-audit: 'zones' must be a list of zone_id");
+    }
+    this._config = config || {};
+    this._days = [7, 30].includes(Number(this._config.days)) ? Number(this._config.days) : 7;
+    this._fetchedAt = 0;
+    if (this._hass) this._render();
+  }
+
+  get _lang() {
+    return resolveLang(this._hass, this._config.language);
+  }
+
+  _t(key, vars) {
+    return translate(this._lang, key, vars);
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first || !this.querySelector(".sha-root")) this._render();
+    this._maybeFetch();
+  }
+
+  getCardSize() { return 8; }
+
+  getGridOptions() { return { columns: "full", min_columns: 6 }; }
+
+  static getStubConfig() { return { type: "custom:smart-heating-audit" }; }
+
+  _zones() {
+    const all = findZones(this._hass);
+    const want = Array.isArray(this._config.zones) && this._config.zones.length ? this._config.zones.map(String) : null;
+    return (want ? all.filter((z) => want.includes(z.zone_id)) : all).map((z) => {
+      const s = this._hass.states[eid(z.zone_id, "sensor", "stav")];
+      const a = (s && s.attributes) || {};
+      const srcs = Array.isArray(a.sources) && a.sources.length ? a.sources : [{ energy: a.energy_entities || [] }];
+      return {
+        id: z.zone_id, name: z.name,
+        energy: [...new Set(srcs.flatMap((x) => x.energy || []))],
+        tempId: eid(z.zone_id, "sensor", "teplota"), targetId: eid(z.zone_id, "sensor", "ciel"),
+        onId: eid(z.zone_id, "binary_sensor", "v_chode"), reasonId: eid(z.zone_id, "sensor", "stav"),
+        problems: [...(a.problemy || []), ...(a.meter_problems || [])],
+        outdoor: a.outdoor_entity,
+      };
+    });
+  }
+
+  _maybeFetch(force) {
+    const hass = this._hass;
+    if (!hass || typeof hass.callWS !== "function" || this._loading) return;
+    if (!force && Date.now() - this._fetchedAt < STATS_REFRESH_MS) return;
+    const zones = this._zones();
+    if (!zones.length) return;
+    this._loading = true;
+    this._fetchedAt = Date.now();
+    const days = this._days;
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const start = midnight.getTime() - (days - 1) * 86400000;
+    const end = Date.now();
+    const outdoorId = this._config.outdoor_entity || zones.map((z) => z.outdoor).find(Boolean) || null;
+    const fveId = hass.states["sensor.smart_heating_energia_z_fve"] ? "sensor.smart_heating_energia_z_fve" : null;
+    const statIds = [...new Set([
+      ...zones.flatMap((z) => [z.tempId, z.targetId, ...z.energy]),
+      ...(outdoorId ? [outdoorId] : []), ...(fveId ? [fveId] : []),
+    ])];
+    const iso = (t) => new Date(t).toISOString();
+    Promise.all([
+      hass.callWS({
+        type: "recorder/statistics_during_period", start_time: iso(start), end_time: iso(end),
+        statistic_ids: statIds, period: "hour", types: ["mean", "change"],
+        units: { energy: "kWh", temperature: "°C" },
+      }),
+      // len stavy bez atributov - lahky dotaz aj pri velkej databaze
+      hass.callWS({
+        type: "history/history_during_period", start_time: iso(start), end_time: iso(end),
+        entity_ids: zones.flatMap((z) => [z.onId, z.reasonId]),
+        minimal_response: true, no_attributes: true, significant_changes_only: false,
+      }),
+    ]).then(([stats, hist]) => {
+      if (days !== this._days) return;
+      this._data = computeAudit(stats || {}, hist || {}, { zones, start, end, days, outdoorId, fveId });
+      this._error = false;
+      this._render();
+    }).catch(() => {
+      this._error = true;
+      this._fetchedAt = retryAt(false);
+      this._render();
+    }).finally(() => { this._loading = false; });
+  }
+
+  _styles() {
+    return `
+      smart-heating-audit { display: block; }
+      .sha-root { ${SHARED_TOKENS} color: var(--sh-txt); padding: 16px 18px; }
+      .sha-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+      .sha-h h2 { margin: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+      .sha-h h2 svg { width: 20px; height: 20px; fill: var(--sh-heat); }
+      .sha-pers { display: flex; gap: 4px; }
+      .sha-per { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+        background: none; color: var(--sh-txt); cursor: pointer; }
+      .sha-per.on { background: var(--sh-heat); border-color: var(--sh-heat); color: #fff; }
+      .sha-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+      .sha-root.cq-max520 .sha-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sha-kpi { background: var(--sh-fill); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+      .sha-kpi .l { font-size: 12px; color: var(--sh-sub); }
+      .sha-kpi .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sha-kpi .v span { font-size: 13px; font-weight: 500; color: var(--sh-sub); }
+      .sha-kpi .s { font-size: 11.5px; color: var(--sh-sub); }
+      .sha-sec { font-size: 12.5px; color: var(--sh-sub); margin: 14px 0 6px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+      .sha-sec b { color: var(--sh-txt); font-weight: 600; }
+      .sha-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .sha-tbl th { font-weight: 500; color: var(--sh-sub); font-size: 12px; text-align: right; padding: 3px 4px; }
+      .sha-tbl td { text-align: right; padding: 5px 4px; border-top: 1px solid rgba(127,127,127,.15); white-space: nowrap; }
+      .sha-tbl th:first-child, .sha-tbl td:first-child { text-align: left; }
+      .sha-tbl td:first-child { overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+      .sha-tbl i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+      .sha-tbl .warn { color: var(--sh-warn); font-weight: 600; }
+      .sha-tbl .hot { color: var(--sh-heat); }
+      .sha-root.cq-max520 .sha-tbl .opt { display: none; }
+      .sha-chart { display: block; overflow: visible; }
+      .sha-chart .gl { stroke: rgba(127,127,127,.18); stroke-width: 1; }
+      .sha-chart .ax { fill: var(--sh-sub); font-size: 10.5px; }
+      .sha-chart .ax.on { fill: var(--sh-txt); font-weight: 600; }
+      .sha-chart .hit { fill: transparent; cursor: pointer; }
+      .sha-chart .hit.on { fill: rgba(127,127,127,.12); }
+      .sha-sel { font-size: 12.5px; color: var(--sh-sub); min-height: 18px; margin-top: 4px; }
+      .sha-sel b { color: var(--sh-txt); }
+      .sha-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--sh-sub); }
+      .sha-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+      .sha-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--sh-fill); margin-bottom: 6px; }
+      .sha-bar span { height: 100%; }
+      .c-krb { background: #e5484d; } .c-tariff { background: #4fa3ff; } .c-away { background: #9887ef; }
+      .c-floor { background: #f2b84b; } .c-off { background: #888780; } .c-normal { background: rgba(127,127,127,.25); }
+      .sha-rec { display: flex; gap: 8px; align-items: flex-start; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; line-height: 1.4; background: var(--sh-fill); }
+      .sha-rec svg { width: 18px; height: 18px; flex: none; fill: var(--sh-sub); }
+      .sha-rec.warn { background: rgba(232,168,56,.14); }
+      .sha-rec.warn svg { fill: var(--sh-warn); }
+      .sha-rec.ok svg { fill: var(--sh-ok); }
+      .sha-msg { color: var(--sh-sub); font-size: 13px; padding: 12px 0; }
+      .sha-note { color: var(--sh-sub); font-size: 11.5px; margin-top: 10px; }
+    `;
+  }
+
+  _render() {
+    if (!this._hass) return;
+    if (!this.querySelector(".sha-root")) {
+      this.innerHTML = `<style>${this._styles()}</style><ha-card><div class="sha-root"></div></ha-card>`;
+      const root = this.querySelector(".sha-root");
+      root.addEventListener("click", (e) => this._onClick(e));
+      // zmena sirky (otocenie mobilu, okno) - graf sa prekresli v novej sirke
+      this._ro = watchWidth(root, [520], [], () => {
+        if (this._data && Math.abs((root.clientWidth || 0) - 36 - (this._chartW || 0)) > 30) this._render();
+      });
+    }
+    const root = this.querySelector(".sha-root");
+    const L = this._lang;
+    const head = `<div class="sha-h"><h2>${mdiSvg("chart-bar") || ""}${esc(this._t("au_title"))}</h2>
+      <div class="sha-pers" role="group">${[7, 30].map((n) =>
+        `<button type="button" class="sha-per${this._days === n ? " on" : ""}" data-days="${n}" aria-pressed="${this._days === n}">${esc(this._t("au_days", { n }))}</button>`).join("")}</div></div>`;
+    if (!findZones(this._hass).length) { root.innerHTML = head + `<div class="sha-msg">${esc(this._t("au_no_zones"))}</div>`; return; }
+    const au = this._data;
+    if (!au) {
+      root.innerHTML = head + `<div class="sha-msg">${esc(this._t(this._error ? "st_error" : "ov_loading"))}</div>`;
+      return;
+    }
+    const n1 = (v, d = 1) => fmtNum(v, L, d);
+    const pct = (v) => (v == null ? "–" : `${Math.round(v * 100)} %`);
+    const kpi = (l, v, unit, sub) => `<div class="sha-kpi"><div class="l">${esc(l)}</div><div class="v">${v}${unit ? ` <span>${esc(unit)}</span>` : ""}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div>`;
+    const kpis = kpi(this._t("au_total"), n1(au.total, 0), "kWh", au.fve != null && au.fve > 0.05 ? this._t("au_from_pv", { kwh: `${n1(au.fve, 0)} kWh` }) : "") +
+      kpi(this._t("au_comfort"), au.comfort == null ? "–" : Math.round(au.comfort * 100), au.comfort == null ? "" : "%", this._t("au_comfort_sub")) +
+      kpi(this._t("au_heating"), n1(au.heatH, 0), "h",
+        au.histDays ? this._t("au_heating_hist", { n: au.histDays }) : this._t("au_heating_sub")) +
+      kpi(this._t("au_eff"), au.eff == null ? "–" : n1(au.eff, 2), "", "");
+    const rows = au.rows.slice().sort((a, b) => b.kwh - a.kwh).map((r) => `<tr>
+        <td title="${esc(r.name)}"><i style="background:${r.color}"></i>${esc(r.name)}</td>
+        <td>${r.avg == null ? "–" : `${n1(r.avg)}°`}</td>
+        <td class="${r.dev != null && r.dev > 1 ? "hot" : ""}">${r.dev == null ? "–" : fmtSigned(r.dev, L)}</td>
+        <td class="${r.below != null && r.below >= 0.1 ? "warn" : ""}">${pct(r.below)}</td>
+        <td class="opt">${n1(r.heatH, 0)} h</td>
+        <td class="opt${r.startsPerDay > 30 ? " warn" : ""}">${Math.round(r.startsPerDay)}</td>
+        <td>${n1(r.kwh, 0)}</td></tr>`).join("");
+    const table = `<table class="sha-tbl"><thead><tr><th>${esc(this._t("au_col_room"))}</th><th>${esc(this._t("au_col_avg"))}</th>
+      <th>${esc(this._t("au_col_dev"))}</th><th title="${esc(this._t("au_tip_below"))}">${esc(this._t("au_col_below"))}</th>
+      <th class="opt">${esc(this._t("au_col_heat"))}</th><th class="opt" title="${esc(this._t("au_tip_starts"))}">${esc(this._t("au_col_starts"))}</th>
+      <th>${esc(this._t("au_col_kwh"))}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    // sirka obsahu (bez paddingu), inak by graf presahoval okraj karty
+    const cs = root.clientWidth ? getComputedStyle(root) : null;
+    const pad = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0;
+    const W = Math.max(260, Math.round((root.clientWidth || 600) - pad));
+    this._chartW = W;
+    const chart = `<div class="sha-sec"><b>${esc(this._t("au_by_day"))}</b></div>
+      <div class="sha-leg">${au.rows.map((r) => `<span><i style="background:${r.color}"></i>${esc(r.name)}</span>`).join("")}</div>
+      ${auditChartSvg(au, W, L, this._sel)}<div class="sha-sel">${this._selText()}</div>`;
+    const cats = [...AUDIT_CATS, "normal"];
+    const bar = cats.map((k) => (au.blockers[k] >= 0.005 ? `<span class="c-${k}" style="width:${(au.blockers[k] * 100).toFixed(1)}%" title="${esc(this._t("au_cat_" + k))} ${pct(au.blockers[k])}"></span>` : "")).join("");
+    const leg = cats.filter((k) => au.blockers[k] >= 0.005).map((k) => `<span><i class="c-${k}"></i>${esc(this._t("au_cat_" + k))} ${pct(au.blockers[k])}</span>`).join("");
+    const blockers = `<div class="sha-sec"><b>${esc(this._t("au_blockers"))}</b><span>${esc(this._t("au_blockers_sub"))}</span></div>
+      <div class="sha-bar">${bar}</div><div class="sha-leg">${leg}</div>`;
+    const icon = { warn: "alert", info: "information-outline", ok: "check" };
+    const recs = `<div class="sha-sec"><b>${esc(this._t("au_recs"))}</b></div>` + au.recs.map((r) =>
+      `<div class="sha-rec ${r.level}">${mdiSvg(icon[r.level]) || ""}<span>${esc(this._t(r.key, r.vars))}</span></div>`).join("");
+    root.innerHTML = head + `<div class="sha-kpis">${kpis}</div>
+      <div class="sha-sec"><b>${esc(this._t("au_rooms"))}</b></div>${table}
+      ${chart}${blockers}${recs}<div class="sha-note">${esc(this._t("au_note"))}</div>`;
+  }
+
+  _selText() {
+    const au = this._data;
+    const d = au && this._sel != null ? au.days[this._sel] : null;
+    if (!d) return esc(this._t("au_tap_hint"));
+    const L = this._lang;
+    const dt = new Date(d.t);
+    const parts = au.rows.filter((r) => (d.byZone[r.id] || 0) > 0.05).sort((a, b) => d.byZone[b.id] - d.byZone[a.id])
+      .map((r) => `${esc(r.name)} ${fmtNum(d.byZone[r.id], L)}`);
+    return `<b>${dt.getDate()}. ${dt.getMonth() + 1}.: ${fmtNum(d.total, L)} kWh</b>${parts.length ? ` · ${parts.join(" · ")}` : ""}`;
+  }
+
+  _onClick(e) {
+    const per = e.target.closest(".sha-per");
+    if (per) {
+      const n = Number(per.dataset.days);
+      if (n !== this._days) {
+        this._days = n; this._data = null; this._sel = null;
+        this._render();
+        this._maybeFetch(true);
+      }
+      return;
+    }
+    const hit = e.target.closest(".hit");
+    if (hit && this._data) {
+      const i = Number(hit.getAttribute("data-i"));
+      this._sel = this._sel === i ? null : i;
+      this._render();
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._ro) { this._ro.disconnect(); this._ro = null; }
+    const root = this.querySelector(".sha-root");
+    if (root) { this.innerHTML = ""; }
+  }
+}
+
 // ============================================================== VIZUALNY EDITOR
 
 class SmartHeatingCardEditor extends HTMLElement {
@@ -4251,11 +4752,15 @@ if (!customElements.get("smart-heating-card-editor")) {
 if (!customElements.get("smart-heating-overview")) {
   customElements.define("smart-heating-overview", SmartHeatingOverview);
 }
+if (!customElements.get("smart-heating-audit")) {
+  customElements.define("smart-heating-audit", SmartHeatingAudit);
+}
 
 window.customCards = window.customCards || [];
 for (const card of [
   { type: "smart-heating-card", name: "Smart Heating", description: "Control card for a single Smart Heating zone." },
   { type: "smart-heating-overview", name: "Smart Heating – overview", description: "Whole-house overview: outside temperature, conditions and zone summary." },
+  { type: "smart-heating-audit", name: "Smart Heating – audit", description: "Heating audit for 7 or 30 days: comfort per room, heating time, consumption by day, what held heating back and recommendations." },
 ]) {
   if (!window.customCards.some((c) => c.type === card.type)) window.customCards.push({ ...card, preview: true });
 }

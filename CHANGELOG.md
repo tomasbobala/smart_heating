@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.03b1 (beta)
+New **Heating audit** card and fixes found in an audit of a week of real data.
+- **Audit card** (`custom:smart-heating-audit`, "Smart Heating – audit" in the
+  card picker): how heating went over 7 or 30 days - consumption and solar
+  share, comfort, heating time, kWh per degree-day; per room the average
+  temperature, difference from target, time below target, heating hours,
+  starts per day and kWh; consumption by day stacked by room; what held
+  heating back (fireplace, tariff, nobody home, floor limit, off / manual);
+  and recommendations. Light queries only: hourly statistics and state history
+  without attributes, every 15 min.
+- **Far fewer database writes.** The floor temperature jumps between two values
+  up to 100 times an hour, and every change wrote the whole zone thermostat and
+  status row to the recorder (about 4,000 rows a day per zone). The floor,
+  outdoor and felt temperature, humidity, dew point and the reason are no longer
+  recorded as attributes of `climate.smart_heating_*` and `sensor.…_stav`; their
+  history stays in the source sensors.
+- **Dynamic pre-heat reason no longer flickers.** It showed "57 / 69 / 0 min
+  ahead" in turn as the temperature moved by 0.5 °C. It now keeps the lead from
+  the moment pre-heating started.
+
 ## 2026.12.02
 Documentation and the built-in guide. Same as 2026.12.02b1, plus:
 - **Fix:** the Slovak descriptions of the integration forms showed in English

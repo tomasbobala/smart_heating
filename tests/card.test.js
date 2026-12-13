@@ -2642,3 +2642,140 @@ test("editor: mode buttons, name and language emit config", () => {
   assert.strictEqual(out[2].language, "en");
   assert.ok(!("language" in out[3]) || out[3].language === undefined);
 });
+
+// ------------------------------------------------------------------ karta Audit kurenia
+
+function auditFixture() {
+  const H = 3600000;
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const start = d0.getTime() - 2 * 86400000;
+  const end = start + 48 * H;
+  const hours = Array.from({ length: 48 }, (_, i) => start + i * H);
+  const stats = {
+    "sensor.e_a": hours.map((t) => ({ start: t, change: 0.5 })),
+    "sensor.smart_heating_aaaa1111_teplota": hours.map((t) => ({ start: t, mean: 21 })),
+    "sensor.smart_heating_aaaa1111_ciel": hours.map((t, i) => ({ start: t, mean: i < 10 ? 22 : 21 })),
+    "sensor.smart_heating_bbbb2222_teplota": hours.map((t) => ({ start: t, mean: 24 })),
+    "sensor.smart_heating_bbbb2222_ciel": hours.map((t) => ({ start: t, mean: 21 })),
+    "sensor.out": hours.map((t) => ({ start: t, mean: 6 })),
+    "sensor.fve": hours.map((t, i) => ({ start: t, change: i === 12 ? 3 : 0 })),
+  };
+  const s = (t) => t / 1000;
+  const hist = {
+    "binary_sensor.smart_heating_aaaa1111_v_chode": [
+      { s: "off", lu: s(start - H) }, { s: "on", lu: s(start + H) }, { s: "off", lu: s(start + 2 * H) },
+      { s: "on", lu: s(start + 5 * H) }, { s: "off", lu: s(start + 6 * H) }],
+    "sensor.smart_heating_aaaa1111_stav": [
+      { s: "Zablokované tarifou (vysoká tarifa)", lu: s(start) }, { s: "Auto: prítomnosť doma -> Deň", lu: s(start + 12 * H) }],
+    "binary_sensor.smart_heating_bbbb2222_v_chode": [{ s: "off", lu: s(start - H) }],
+    "sensor.smart_heating_bbbb2222_stav": [{ s: "STOP: teplota pri krbe 27.4°C >= 25°C", lu: s(start) }],
+  };
+  const zone = (id, name, energy) => ({
+    id, name, energy, tempId: `sensor.smart_heating_${id}_teplota`, targetId: `sensor.smart_heating_${id}_ciel`,
+    onId: `binary_sensor.smart_heating_${id}_v_chode`, reasonId: `sensor.smart_heating_${id}_stav`, problems: [],
+  });
+  const opts = { zones: [zone("aaaa1111", "Kupelna", ["sensor.e_a"]), zone("bbbb2222", "Chodba", [])],
+    start, end, days: 2, outdoorId: "sensor.out", fveId: "sensor.fve" };
+  return { stats, hist, opts, start, H };
+}
+
+test("computeAudit: comfort, heating time, starts, blockers, degree-days and recommendations", () => {
+  const { window } = loadCard();
+  const { stats, hist, opts } = auditFixture();
+  const au = window.computeAudit(stats, hist, opts);
+  assert.ok(Math.abs(au.total - 24) < 1e-9);
+  assert.strictEqual(au.fve, 3);
+  assert.ok(Math.abs(au.hdd - 24) < 1e-9 && Math.abs(au.eff - 1) < 1e-9);
+  const a = au.rows.find((r) => r.id === "aaaa1111");
+  const b = au.rows.find((r) => r.id === "bbbb2222");
+  assert.ok(Math.abs(a.below - 10 / 48) < 1e-9, `below ${a.below}`);
+  assert.ok(Math.abs(a.heatH - 2) < 1e-9 && Math.abs(a.startsPerDay - 1) < 1e-9);
+  assert.ok(Math.abs(a.cats.tariff - 0.25) < 1e-9 && Math.abs(a.cats.normal - 0.75) < 1e-9);
+  assert.strictEqual(b.above1, 1);
+  assert.strictEqual(b.cats.krb, 1);
+  assert.ok(Math.abs(au.comfort - 86 / 96) < 1e-9);
+  assert.ok(Math.abs(au.heatH - 2) < 1e-9);
+  assert.strictEqual(au.days.length, 2);
+  assert.ok(Math.abs(au.days[0].total - 12) < 1e-9 && Math.abs(au.days[1].byZone.aaaa1111 - 12) < 1e-9);
+  const keys = Array.from(au.recs, (r) => r.key);
+  assert.ok(keys.includes("au_rec_below_tariff"), keys.join());
+  assert.ok(keys.includes("au_rec_warm"), keys.join());
+});
+
+test("auditReasonCat: reasons in Slovak and English map to blocker categories", () => {
+  const { window } = loadCard();
+  const c = window.auditReasonCat;
+  assert.strictEqual(c("STOP: teplota pri krbe 27.4°C >= 25°C"), "krb");
+  assert.strictEqual(c("Fireplace: 24°C (threshold 25°C), heating resumes below 23°C"), "krb");
+  assert.strictEqual(c("Blocked by tariff (high tariff)"), "tariff");
+  assert.strictEqual(c("STOP: teplota podlahy 30°C >= max 29°C"), "floor");
+  assert.strictEqual(c("Auto: nikto doma - útlm (Min)"), "away");
+  assert.strictEqual(c("Režim Vypnuté"), "off");
+  assert.strictEqual(c("Auto: prítomnosť doma -> Deň"), "normal");
+});
+
+test("audit card: loads statistics and history, renders rooms, chart and recommendations, switches to 30 days", async () => {
+  const { window, document } = loadCard();
+  const { stats, hist } = auditFixture();
+  const calls = [];
+  const zoneState = (id, name, energy) => ({
+    [`climate.smart_heating_${id}`]: { state: "heat", attributes: { friendly_name: name } },
+    [`sensor.smart_heating_${id}_stav`]: { state: "x", attributes: { sources: [{ key: "floor", energy }], outdoor_entity: "sensor.out", problemy: [] } },
+  });
+  const hass = {
+    language: "sk",
+    states: { ...zoneState("aaaa1111", "Kupelna", ["sensor.e_a"]), ...zoneState("bbbb2222", "Chodba", []),
+      "sensor.smart_heating_energia_z_fve": { state: "1", attributes: {} } },
+    callWS: async (msg) => {
+      calls.push(msg);
+      return msg.type === "recorder/statistics_during_period" ? stats : hist;
+    },
+  };
+  const card = document.createElement("smart-heating-audit");
+  card.setConfig({ type: "custom:smart-heating-audit" });
+  document.body.appendChild(card);
+  card.hass = hass;
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  const hc = calls.find((c) => c.type === "history/history_during_period");
+  assert.strictEqual(hc.no_attributes, true);
+  assert.ok(hc.entity_ids.includes("binary_sensor.smart_heating_aaaa1111_v_chode"));
+  const sc = calls.find((c) => c.type === "recorder/statistics_during_period");
+  assert.strictEqual(sc.period, "hour");
+  assert.ok(sc.statistic_ids.includes("sensor.smart_heating_aaaa1111_ciel") && sc.statistic_ids.includes("sensor.out"));
+  assert.strictEqual(card.querySelectorAll(".sha-tbl tbody tr").length, 2);
+  assert.ok(card.querySelector(".sha-chart"));
+  assert.match(card.textContent, /Audit kúrenia/);
+  assert.ok(card.querySelectorAll(".sha-rec.warn").length >= 1);
+  // tuknutie na den ukaze detail
+  card.querySelector(".sha-chart .hit").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  assert.match(card.querySelector(".sha-sel").textContent, /kWh/);
+  // prepnutie na 30 dni = novy dotaz
+  const before = calls.length;
+  card.querySelector('.sha-per[data-days="30"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(calls.length > before);
+  const last = calls[calls.length - 1];
+  assert.ok(Date.now() - Date.parse(last.start_time) > 29 * 86400000);
+});
+
+test("audit card is offered in the card picker", () => {
+  const { window } = loadCard();
+  assert.ok(window.customCards.some((c) => c.type === "smart-heating-audit"));
+});
+
+test("computeAudit: heating time counts only the period the recorder history covers", () => {
+  const { window } = loadCard();
+  const { stats, hist, opts, start, H } = auditFixture();
+  // historia az od 24. hodiny (recorder uz starsie stavy zmazal)
+  const late = { ...hist };
+  late["binary_sensor.smart_heating_aaaa1111_v_chode"] = [
+    { s: "off", lu: (start + 24 * H) / 1000 }, { s: "on", lu: (start + 30 * H) / 1000 }, { s: "off", lu: (start + 33 * H) / 1000 }];
+  late["binary_sensor.smart_heating_bbbb2222_v_chode"] = [{ s: "off", lu: (start + 24 * H) / 1000 }];
+  const au = window.computeAudit(stats, late, opts);
+  const a = au.rows.find((r) => r.id === "aaaa1111");
+  assert.ok(Math.abs(a.heatShare - 3 / 24) < 1e-9, `share ${a.heatShare}`);   // 3 h z 24 h historie, nie zo 48 h
+  assert.ok(Math.abs(a.startsPerDay - 1) < 1e-9);
+  assert.strictEqual(au.histDays, 1);
+  assert.strictEqual(window.computeAudit(stats, hist, opts).histDays, null);
+});
