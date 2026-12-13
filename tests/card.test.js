@@ -2779,3 +2779,215 @@ test("computeAudit: heating time counts only the period the recorder history cov
   assert.strictEqual(au.histDays, 1);
   assert.strictEqual(window.computeAudit(stats, hist, opts).histDays, null);
 });
+
+test("audit card: hover shows the day's consumption, legend hides and shows rooms", async () => {
+  const { window, document } = loadCard();
+  window.matchMedia = () => ({ matches: true });          // zariadenie s mysou
+  window.localStorage.removeItem("smart-heating-audit-hidden");
+  const { stats, hist } = auditFixture();
+  const zoneState = (id, name, energy) => ({
+    [`climate.smart_heating_${id}`]: { state: "heat", attributes: { friendly_name: name } },
+    [`sensor.smart_heating_${id}_stav`]: { state: "x", attributes: { sources: [{ key: "floor", energy }], outdoor_entity: "sensor.out", problemy: [] } },
+  });
+  const hass = {
+    language: "sk",
+    states: { ...zoneState("aaaa1111", "Kupelna", ["sensor.e_a"]), ...zoneState("bbbb2222", "Chodba", ["sensor.e_b"]) },
+    callWS: async (msg) => (msg.type === "recorder/statistics_during_period" ? stats : hist),
+  };
+  const card = document.createElement("smart-heating-audit");
+  card.setConfig({ type: "custom:smart-heating-audit" });
+  document.body.appendChild(card);
+  card.hass = hass;
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  const kup = Array.from(card.querySelectorAll(".sha-zt")).find((b) => b.textContent.includes("Kupelna"));
+  assert.ok(kup, "legenda ma tlacidla izieb");
+  const kupColor = card.querySelector('.sha-zt[data-zone="aaaa1111"] i').getAttribute("style").match(/background:(\S+)/)[1];
+  const kupBars = () => Array.from(card.querySelectorAll(".sha-chart rect")).filter((r) => r.getAttribute("fill") === kupColor).length;
+  assert.ok(kupBars() > 0);
+  // prejdenie mysou nad dnom -> popiska so spotrebou izieb
+  const hits = () => Array.from(card.querySelectorAll(".sha-chart .hit"));
+  const dayIdx = card._data.days.findIndex((d) => (d.byZone.aaaa1111 || 0) > 0);   // den so spotrebou
+  const lastHit = () => hits()[dayIdx];
+  lastHit().dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
+  const tip = card.querySelector(".sha-tip");
+  assert.strictEqual(tip.hidden, false);
+  assert.match(tip.textContent, /Kupelna/);
+  assert.match(tip.textContent, /kWh/);
+  card.querySelector(".sha-root").dispatchEvent(new window.MouseEvent("mouseleave"));
+  assert.strictEqual(card.querySelector(".sha-tip").hidden, true);
+  // vypnutie izby -> zmizne z grafu, popisky aj suctu; zapamata sa
+  card.querySelector('.sha-zt[data-zone="aaaa1111"]').click();
+  assert.strictEqual(kupBars(), 0);
+  assert.ok(card.querySelector('.sha-zt[data-zone="aaaa1111"]').classList.contains("off"));
+  lastHit().dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
+  assert.doesNotMatch(card.querySelector(".sha-tip").textContent, /Kupelna/);
+  assert.match(card.querySelector(".sha-tip").textContent, /zobrazené izby/);
+  assert.deepStrictEqual(JSON.parse(window.localStorage.getItem("smart-heating-audit-hidden")), ["aaaa1111"]);
+  // poslednu viditelnu izbu skryt nejde
+  card.querySelector('.sha-zt[data-zone="bbbb2222"]').click();
+  assert.ok(!card.querySelector('.sha-zt[data-zone="bbbb2222"]').classList.contains("off"));
+  // opatovne zapnutie
+  card.querySelector('.sha-zt[data-zone="aaaa1111"]').click();
+  assert.ok(kupBars() > 0);
+  window.localStorage.removeItem("smart-heating-audit-hidden");
+});
+
+test("computeAudit: outdoor per day, room daily detail and the heating map from history", () => {
+  const { window } = loadCard();
+  const { stats, hist, opts, start } = auditFixture();
+  const au = window.computeAudit(stats, hist, opts);
+  assert.strictEqual(au.days[0].out, 6);
+  const a = au.rows.find((r) => r.id === "aaaa1111");
+  assert.strictEqual(a.daily.length, 2);
+  assert.ok(Math.abs(a.daily[0].kwh - 12) < 1e-9);
+  assert.strictEqual(a.daily[0].temp, 21);
+  assert.ok(Math.abs(a.daily[0].target - (10 * 22 + 14 * 21) / 24) < 1e-9);
+  assert.ok(Math.abs(a.daily[0].heatH - 2) < 1e-9);
+  // mapa: 1. den 01:00 a 05:00 po 60 min kurenia, ostatne hodiny 0 (pokryte historiou)
+  const m = au.heatMaps.aaaa1111;
+  const h1 = new Date(start + 3600000).getHours();
+  assert.strictEqual(m[0][h1], 60);
+  assert.strictEqual(m[0][(h1 + 1) % 24], 0);
+  assert.strictEqual(au.heatMaps._dom[0][h1], 60);
+  assert.strictEqual(au.heatSrc, "hist");
+});
+
+test("computeAudit: heating hours from the long-term heating-hours statistics when they cover longer", () => {
+  const { window } = loadCard();
+  const { stats, opts, start, H } = auditFixture();
+  const hours = Array.from({ length: 48 }, (_, i) => start + i * H);
+  const s2 = { ...stats,
+    "sensor.smart_heating_aaaa1111_hodiny_kurenia": hours.map((t, i) => ({ start: t, change: i % 4 === 0 ? 0.5 : 0 })),
+    "sensor.smart_heating_hodiny_kurenia_domu": hours.map((t, i) => ({ start: t, change: i % 4 === 0 ? 0.5 : 0 })) };
+  const o = { ...opts, houseHoursId: "sensor.smart_heating_hodiny_kurenia_domu",
+    zones: opts.zones.map((z) => ({ ...z, hoursId: `sensor.smart_heating_${z.id}_hodiny_kurenia` })) };
+  // historia len za posledny den -> statistiky (2 dni) vyhraju
+  const late = { "binary_sensor.smart_heating_aaaa1111_v_chode": [{ s: "off", lu: (start + 24 * H) / 1000 }] };
+  const au = window.computeAudit(s2, late, o);
+  assert.strictEqual(au.heatSrc, "stats");
+  const a = au.rows.find((r) => r.id === "aaaa1111");
+  assert.ok(Math.abs(a.heatH - 6) < 1e-9, `heatH ${a.heatH}`);
+  assert.ok(Math.abs(au.heatH - 6) < 1e-9);
+  assert.strictEqual(au.heatMaps.aaaa1111[0][new Date(start).getHours()], 30);
+  assert.strictEqual(au.histDays, null);
+});
+
+test("computeAudit: comparison with the previous period only when it has enough data", () => {
+  const { window } = loadCard();
+  const { stats, hist, opts, start } = auditFixture();
+  const D = 86400000;
+  const prevStats = {
+    "sensor.e_a": [{ start: start - 2 * D, change: 15 }, { start: start - D, change: 15 }],
+    "sensor.out": [{ start: start - 2 * D, mean: 3 }, { start: start - D, mean: 3 }],
+  };
+  const o = { ...opts, prevStats, prevStart: start - 2 * D, prevEnd: start };
+  const au = window.computeAudit(stats, hist, o);
+  assert.strictEqual(au.prev.total, 30);
+  assert.strictEqual(au.prev.hdd, 30);
+  assert.strictEqual(au.prev.eff, 1);
+  // len 1 z 2 dni -> bez porovnania
+  const thin = { "sensor.e_a": [{ start: start - D, change: 15 }], "sensor.out": prevStats["sensor.out"] };
+  assert.strictEqual(window.computeAudit(stats, hist, { ...o, prevStats: thin }).prev, null);
+  // horsia ucinnost o viac ako 15 % -> odporucanie
+  const worse = { "sensor.e_a": [{ start: start - 2 * D, change: 5 }, { start: start - D, change: 5 }], "sensor.out": prevStats["sensor.out"] };
+  const au2 = window.computeAudit(stats, hist, { ...o, prevStats: worse });
+  assert.ok(au2.recs.some((r) => r.key === "au_rec_eff_worse"));
+});
+
+test("computeAudit: season groups daily statistics by month", () => {
+  const { window } = loadCard();
+  const start = new Date(2025, 8, 1).getTime();
+  const end = new Date(2025, 10, 10).getTime();
+  const days = [];
+  for (let t = start; t < end; t += 86400000) days.push(t);
+  const stats = {
+    "sensor.e_a": days.map((t) => ({ start: t, change: 2 })),
+    "sensor.out": days.map((t) => ({ start: t, mean: 10 })),
+    "sensor.smart_heating_aaaa1111_teplota": days.map((t) => ({ start: t, mean: 21 })),
+    "sensor.smart_heating_aaaa1111_ciel": days.map((t) => ({ start: t, mean: 21 })),
+  };
+  const zone = { id: "aaaa1111", name: "Kupelna", energy: ["sensor.e_a"], tempId: "sensor.smart_heating_aaaa1111_teplota",
+    targetId: "sensor.smart_heating_aaaa1111_ciel", onId: "x", reasonId: "y", hoursId: "z", problems: [] };
+  const au = window.computeAudit(stats, null, { zones: [zone], start, end, bucket: "month", period: "day", outdoorId: "sensor.out" });
+  assert.strictEqual(au.bucket, "month");
+  assert.strictEqual(au.days.length, 3);                    // sep, okt, nov
+  assert.strictEqual(au.days[0].total, 60);
+  assert.strictEqual(au.days[2].total, 18);
+  assert.strictEqual(au.hdd, days.length * 8);             // denne riadky: 18 - 10 = 8 °D za den
+  assert.strictEqual(au.days[0].out, 10);
+  assert.strictEqual(au.rows[0].startsPerDay, null);
+  assert.strictEqual(au.heatMaps._dom, null);
+  assert.strictEqual(au.heatH, null);                     // bez statistik hodin kurenia: "–", nie 0 h
+  assert.strictEqual(au.comfort, null);                   // z dennych priemerov by komfort klamal
+  assert.strictEqual(au.rows[0].below, null);
+  assert.strictEqual(au.rows[0].heatH, null);
+  assert.strictEqual(window.auditLabel(au, 1, "sk"), "okt");
+  assert.strictEqual(window.auditSeasonStart(new Date(2026, 0, 15)), new Date(2025, 8, 1).getTime());
+  assert.strictEqual(window.auditSeasonStart(new Date(2026, 9, 2)), new Date(2026, 8, 1).getTime());
+});
+
+test("audit card: room details on tap, heating map, previous-period delta and the season view", async () => {
+  const { window, document } = loadCard();
+  window.localStorage.removeItem("smart-heating-audit-hidden");
+  const { stats, hist } = auditFixture();
+  const calls = [];
+  const zoneState = (id, name, energy) => ({
+    [`climate.smart_heating_${id}`]: { state: "heat", attributes: { friendly_name: name } },
+    [`sensor.smart_heating_${id}_stav`]: { state: "x", attributes: { sources: [{ key: "floor", energy }], outdoor_entity: "sensor.out", problemy: [] } },
+  });
+  const hass = {
+    language: "sk",
+    states: { ...zoneState("aaaa1111", "Kupelna", ["sensor.e_a"]), ...zoneState("bbbb2222", "Chodba", []) },
+    callWS: async (msg) => {
+      calls.push(msg);
+      if (msg.type === "history/history_during_period") return hist;
+      return msg.period === "day" ? {} : stats;
+    },
+  };
+  const card = document.createElement("smart-heating-audit");
+  card.setConfig({ type: "custom:smart-heating-audit" });
+  document.body.appendChild(card);
+  card.hass = hass;
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  // dotaz na hodiny kurenia a predchadzajuce obdobie
+  const hourly = calls.find((c) => c.type === "recorder/statistics_during_period" && c.period === "hour");
+  assert.ok(hourly.statistic_ids.includes("sensor.smart_heating_aaaa1111_hodiny_kurenia"));
+  assert.ok(hourly.statistic_ids.includes("sensor.smart_heating_hodiny_kurenia_domu"));
+  const prev = calls.find((c) => c.type === "recorder/statistics_during_period" && c.period === "day");
+  assert.ok(Date.parse(prev.end_time) <= Date.parse(hourly.start_time));
+  // mapa kurenia domu
+  assert.ok(card.querySelector(".sha-hm"));
+  assert.match(card.textContent, /Kedy sa kúrilo/);
+  assert.ok(card.querySelectorAll(".sha-hm rect.hm").length > 0);
+  // klik na izbu -> detail s grafom spotreby+teploty a hodin kurenia, mapa izby
+  card.querySelector('.sha-tbl tr[data-zone="aaaa1111"]').click();
+  const room = card.querySelector(".sha-room");
+  assert.ok(room);
+  assert.match(room.textContent, /Kupelna/);
+  assert.match(room.textContent, /Hodiny kúrenia/);
+  assert.ok(room.querySelectorAll("svg.sha-chart").length === 2);
+  assert.ok(room.querySelector("path.tmp") && room.querySelector("path.tgt"));
+  assert.match(card.textContent, /Kupelna · minúty kúrenia/);
+  card.querySelector(".sha-room .sha-x").click();
+  assert.strictEqual(card.querySelector(".sha-room"), null);
+  // vonkajsia teplota v grafe spotreby
+  assert.ok(card.querySelector(".sha-cw path.out"));
+  // porovnanie s predchadzajucim obdobim
+  card._data.prev = { total: 30, hdd: 30, eff: 1.25 };
+  card._render();
+  assert.match(card.querySelector(".sha-kpi").textContent, /▼ 20 % oproti predch. 7 dňom/);
+  // sezona: denne statistiky, bez historie
+  const before = calls.length;
+  card.querySelector('.sha-per[data-days="season"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  const newCalls = calls.slice(before);
+  assert.ok(!newCalls.some((c) => c.type === "history/history_during_period"));
+  const main = newCalls.find((c) => c.type === "recorder/statistics_during_period" && c.statistic_ids.includes("sensor.smart_heating_hodiny_kurenia_domu"));
+  assert.strictEqual(main.period, "day");
+  assert.strictEqual(new Date(main.start_time).getDate(), 1);
+  assert.match(card.textContent, /Spotreba po mesiacoch/);
+  assert.strictEqual(card.querySelector(".sha-hm"), null);
+});

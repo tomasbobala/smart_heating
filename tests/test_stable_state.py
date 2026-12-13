@@ -129,3 +129,57 @@ def test_shown_floor_temperature_changes_at_most_every_5_min(hass):
         assert c._shown_floor("z1", 30.5) == 30.5          # skok >= 1 °C hned
         assert c._shown_floor("z1", None) is None          # vypadok senzora hned
         assert c._shown_floor("z1", 29.0) == 29.0          # navrat senzora hned
+
+
+def test_shown_room_temperature_flaps_held_trend_passes(hass):
+    """Izbova teplota z termostatu skace 22,5 <-> 23; v atribute sa smie zmenit najviac
+    raz za 5 min. Skutocny pohyb jednym smerom (23 -> 23,5 -> 24) sa ukaze hned."""
+    c = _coord(hass)
+    t = dt_util.utcnow()
+    with patch.object(dt_util, "utcnow") as now:
+        seen = []
+        for i in range(120):                       # 1 hodina, hlasenie kazdych 30 s
+            now.return_value = t + timedelta(seconds=30 * i)
+            seen.append(c._shown("z1", "current_temperature", 23.0 if i % 2 else 22.5, 1.0, trend=True))
+        changes = sum(1 for a, b in zip(seen, seen[1:]) if a != b)
+        assert changes <= 13, changes
+        last = seen[-1]
+        nxt = 23.5 if last == 23.0 else 23.0
+        now.return_value = t + timedelta(seconds=3601)
+        assert c._shown("z1", "current_temperature", nxt, 1.0, trend=True) == nxt   # dalej -> hned
+        now.return_value = t + timedelta(seconds=3602)
+        assert c._shown("z1", "current_temperature", nxt + 0.5, 1.0, trend=True) == nxt + 0.5
+        assert c._shown("z1", "current_temperature", nxt, 1.0, trend=True) == nxt + 0.5  # spat -> drzi
+
+
+def test_entities_show_steady_values(hass):
+    """Atributy entit berú ustalene hodnoty, rozhodovanie presne (zdata ostava bez zmeny)."""
+    from custom_components.smart_heating.coordinator import shown
+    z = {"current_temperature": 23.0, "humidity": 51.0,
+         "shown": {"current_temperature": 22.5, "humidity": 50.0}}
+    assert shown(z, "current_temperature") == 22.5
+    assert shown(z, "humidity") == 50.0
+    assert shown(z, "dew_point") is None
+    assert shown({"floor_temperature": 27.0}, "floor_temperature") == 27.0
+
+
+def test_heat_hours_accumulate_per_zone_and_house(hass):
+    """Hodiny kurenia: zona len ked realne kuri (nie pri chladeni / necinnosti),
+    dom = aspon jedna zona; dlhy vypadok sa nedopocitava."""
+    c = _coord(hass)
+    c.data = {"zones": {"a": {"actual_action": "heating"}, "b": {"actual_action": "idle"},
+                        "c": {"device_mode": "heat"}, "d": {"actual_action": "cooling"}}}
+    t = dt_util.utcnow()
+    with patch.object(dt_util, "utcnow") as now:
+        for i in range(121):                       # 1 h po 30 s
+            now.return_value = t + timedelta(seconds=30 * i)
+            c._accumulate_heat_hours()
+        assert abs(c.heat_hours("a") - 1.0) < 1e-6
+        assert abs(c.heat_hours("c") - 1.0) < 1e-6
+        assert c.heat_hours("b") == 0 and c.heat_hours("d") == 0
+        assert abs(c.heat_hours("_dom") - 1.0) < 1e-6      # dve zony naraz = stale 1 h domu
+        now.return_value = t + timedelta(hours=3)          # vypadok 2 h
+        c._accumulate_heat_hours()
+        assert abs(c.heat_hours("a") - 1.0) < 1e-6
+    c.restore_heat_hours("a", "5.5")
+    assert c.heat_hours("a") == 5.5

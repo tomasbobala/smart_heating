@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -25,7 +25,7 @@ from .const import (
     DOMAIN,
     OPT_ZONES,
 )
-from .coordinator import SmartHeatingCoordinator
+from .coordinator import SmartHeatingCoordinator, shown
 
 # Kumulativne energie sa pocitaju kazdych 30 s, ale do recorderu staci zapis raz za
 # 5 minut (karta cita hodinove a 5-minutove statistiky). Predtym 4 senzory zapisovali
@@ -65,8 +65,10 @@ async def async_setup_entry(
         entities.append(ZoneReasonSensor(coordinator, zone_id, zone["name"]))
         entities.append(ZoneTemperatureSensor(coordinator, zone_id, zone["name"]))
         entities.append(ZoneTargetSensor(coordinator, zone_id, zone["name"]))
+        entities.append(HeatHoursSensor(coordinator, zone_id, zone["name"]))
     entities.append(PvCascadeSensor(coordinator))
     entities.append(PvEnergySensor(coordinator))
+    entities.append(HeatHoursSensor(coordinator, None, None))
     for key in HOUSE_SOURCES:
         entities.append(HouseEnergySensor(coordinator, key))
     async_add_entities(entities)
@@ -128,8 +130,8 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             "zone_id": self._zone_id,
             "season": z["season"],
             "release_control": z["release_control"],
-            "floor_temperature": z.get("floor_temperature_shown", z["floor_temperature"]),
-            "outdoor_temperature": z["outdoor_temperature"],
+            "floor_temperature": shown(z, "floor_temperature"),
+            "outdoor_temperature": shown(z, "outdoor_temperature"),
             "cold_outdoor_active": z["cold_outdoor_active"],
             "floor_override": z["floor_override"],
             "floor_sensor_lost": z.get("floor_sensor_lost", False),
@@ -196,9 +198,9 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             "outdoor_pressure_entity": self.coordinator.entry.options.get(CONF_OUTDOOR_PRESSURE),
             # vlhkost - len sledovanie
             "humidity_entity": zone_conf.get(CONF_HUMIDITY_ENTITY),
-            "humidity": z.get("humidity"),
-            "felt_temperature": z.get("felt_temperature"),
-            "dew_point": z.get("dew_point"),
+            "humidity": shown(z, "humidity"),
+            "felt_temperature": shown(z, "felt_temperature"),
+            "dew_point": shown(z, "dew_point"),
             "ventilation": z.get("ventilation"),
             "humidity_alert": z.get("humidity_alert"),
             "tariff_entity": self.coordinator.entry.options.get(CONF_TARIFF_ENTITY),
@@ -381,3 +383,38 @@ class HouseEnergySensor(_ThrottledEnergyMixin, CoordinatorEntity[SmartHeatingCoo
     @property
     def native_value(self):
         return round(self.coordinator._house_energy_kwh[self._key], 3)
+
+
+class HeatHoursSensor(_ThrottledEnergyMixin, CoordinatorEntity[SmartHeatingCoordinator], RestoreSensor):
+    """Kumulativne hodiny kurenia zony (zone_id) alebo domu (None = aspon jedna zona
+    kurila). Z hodinovych statistik (change) karta Audit pocita cas kurenia za 30 dni
+    aj celu sezonu - historia stavov v_chode sa v recorderi drzi len ~10-15 dni."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:timer-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SmartHeatingCoordinator, zone_id: str | None, zone_name: str | None) -> None:
+        super().__init__(coordinator)
+        self._key = zone_id or "_dom"
+        if zone_id:
+            self._attr_unique_id = f"{DOMAIN}_{zone_id}_hodiny_kurenia"
+            self.entity_id = f"sensor.smart_heating_{zone_id}_hodiny_kurenia"
+            self._attr_name = f"{zone_name} hodiny kúrenia"
+        else:
+            self._attr_unique_id = f"{DOMAIN}_{coordinator.entry.entry_id}_hodiny_kurenia_domu"
+            self.entity_id = "sensor.smart_heating_hodiny_kurenia_domu"
+            self._attr_name = "Smart Heating hodiny kúrenia domu"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and last.native_value is not None:
+            self.coordinator.restore_heat_hours(self._key, last.native_value)
+
+    @property
+    def native_value(self):
+        return round(self.coordinator.heat_hours(self._key), 2)

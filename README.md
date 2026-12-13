@@ -789,6 +789,7 @@ settings.
 | `switch..._vyuzi_fve_prebytok` | enable/disable using solar surplus (heating) |
 | `button..._boost` | trigger Boost immediately |
 | `binary_sensor.smart_heating_<id>_v_chode` | on while the zone is actually heating or cooling (`action` attribute: heating / cooling / idle / off) - cheap history for the overview card, usable in `history_stats` |
+| `sensor.smart_heating_<id>_hodiny_kurenia` | cumulative hours the zone was heating (diagnostic); its long-term statistics give the audit card heating time for months and seasons. `sensor.smart_heating_hodiny_kurenia_domu` = at least one zone heating |
 | `sensor..._stav` | the diagnostic reason for the current decision + attributes (`heating_allowed`, `season`, `release_control`, `zdroj_kurenia`, `tariff_blocked`, `floor_override`, `krb_override`, `emergency_active`, `pv_active`, `boost_active`, `outdoor_temperature`, `cold_outdoor_active`, plus `outdoor_entity`, `presence_entities`, `manual_presence_entities` for the overview card) |
 | `sensor..._ciel` | zone target temperature (`state_class: measurement`, statistics for the card's 24 h chart) |
 
@@ -885,30 +886,43 @@ grid_options:
 
 ### Audit card - `custom:smart-heating-audit`
 
-How heating went over the last **7 or 30 days** (switch at the top). It needs
-no configuration:
+How heating went over the last **7 or 30 days** or the whole **season** (since
+1 September) - switch at the top. It needs no configuration:
 
 - **Summary** - consumption (and how much came from solar), comfort (share of
   time at or above target), heating time of the house (at least one room) and
-  kWh per degree-day
+  kWh per degree-day. Consumption and kWh per degree-day show the change
+  against the previous 7 / 30 days (season: the same part of last season);
+  kWh per degree-day is the fair comparison when the weather differs
 - **Rooms** - average temperature, average difference from target, share of
   time more than 0.5 °C below target, heating hours, heating starts per day and
-  kWh
-- **Consumption by day** - stacked by room; tap a day for details
+  kWh. **Tap a room** for its details: consumption with average temperature and
+  target per day, heating hours per day and what held it back
+- **Consumption by day / by month** - stacked by room, dashed line = average
+  outdoor temperature; point at or tap a column for consumption per room,
+  outdoor temperature and heating time; tap a room in the legend to hide or
+  show it
+- **When it heated** - a map of days × hours, the colour shows the minutes of
+  heating in each hour (the house, or the room whose details are open)
 - **What held heating back** - share of time the rooms were stopped by the
   fireplace, the tariff, nobody home, the floor limit or Off / manual
 - **Recommendations** - e.g. a room often below target while the tariff blocks
   it, a room that barely heats because it gets heat from around it, short
-  cycles, the biggest consumer, current faults
+  cycles, the biggest consumer, more energy per degree-day than before,
+  current faults
 
-It reads hourly long-term statistics and the history of the
-`binary_sensor.…_v_chode` and `sensor.…_stav` states without attributes, at
-most every 15 minutes. Heating time and starts cover only as many days as the
-recorder keeps history (10 days by default); the card says so.
+It reads long-term statistics (hourly; daily for the season) and the history
+of the `binary_sensor.…_v_chode` and `sensor.…_stav` states without attributes,
+at most every 15 minutes. Heating time comes from the
+`sensor.…_hodiny_kurenia` sensors, whose statistics are kept long-term; until
+they have collected enough, it comes from the state history, which covers only
+as many days as the recorder keeps (10 days by default) - the card says so.
+The season view has no comfort, starts or blockers (daily averages would hide
+morning dips, and the state history does not reach that far).
 
 ```yaml
 type: custom:smart-heating-audit
-days: 7                        # optional: 7 | 30
+days: 7                        # optional: 7 | 30 | season
 zones: ["xxxxxxxx"]            # optional, default = all zones
 grid_options:
   columns: full

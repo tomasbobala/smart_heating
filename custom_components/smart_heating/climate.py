@@ -23,7 +23,7 @@ from .const import (
     SEASON_KURENIE,
     ZONE_TYPE_FLOOR_AC,
 )
-from .coordinator import SmartHeatingCoordinator, mode_entity_id, number_entity_id, season_entity_id
+from .coordinator import SmartHeatingCoordinator, shown, mode_entity_id, number_entity_id, season_entity_id
 
 MODE_TO_NUMBER_KEY = {
     "Den": "teplota_den",
@@ -88,12 +88,12 @@ class SmartHeatingZoneClimate(CoordinatorEntity[SmartHeatingCoordinator], Climat
 
     @property
     def native_current_temperature(self):
-        return self._zdata["current_temperature"]
+        return shown(self._zdata, "current_temperature")
 
     @property
     def current_humidity(self):
         # vlhkost v zone (ak je nastaveny senzor) - standardny atribut climate entity
-        return self._zdata.get("humidity")
+        return shown(self._zdata, "humidity")
 
     @property
     def native_target_temperature(self):
@@ -145,14 +145,14 @@ class SmartHeatingZoneClimate(CoordinatorEntity[SmartHeatingCoordinator], Climat
             "sezona": z["season"],
             "aktivny_podrezim": z["effective_mode"],
             "zone_type": z["zone_type"],
-            "teplota_podlahy": z.get("floor_temperature_shown", z["floor_temperature"]),
-            "vonkajsia_teplota": z["outdoor_temperature"],
+            "teplota_podlahy": shown(z, "floor_temperature"),
+            "vonkajsia_teplota": shown(z, "outdoor_temperature"),
             "zdroj_kurenia": z.get("heat_source"),
             "boost_aktivny": z["boost_active"],
             "nudzova_ochrana": z["emergency_active"],
             "fve_prebytok_aktivny": z["pv_active"],
             "dovod": z["reason"],
-            "pocitova_teplota": z.get("felt_temperature"),
+            "pocitova_teplota": shown(z, "felt_temperature"),
         }
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:

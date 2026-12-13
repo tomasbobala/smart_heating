@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.03b3 (beta)
+- **Room temperature, outdoor and felt temperature, humidity and dew point in
+  entity attributes no longer flicker.** Thermostats measure in 0.5 °C steps and
+  often jump back and forth (22.5 <-> 23 °C); every change wrote a new row to the
+  recorder. A jump back to the previous value now shows at most every 5 minutes;
+  a real change (further in the same direction, 1 °C or more, humidity 5 % or
+  more, sensor lost or back) shows at once. Heating decisions still use the
+  exact values. In b2 about 55-60 % fewer rows were written; this should cut
+  most of the rest.
+- **Audit card:**
+  - pointing at a day in the chart shows its consumption per room, outdoor
+    temperature and heating time; tapping a room in the legend hides or shows
+    it (the chart rescales, the choice is remembered in the browser)
+  - **room details** - tap a room in the table: consumption with average
+    temperature and target per day, heating hours per day, what held it back
+  - **comparison with the previous period** for consumption and kWh per
+    degree-day, and a recommendation when heating needs much more energy per
+    degree-day than before
+  - **outdoor temperature** as a line in the consumption chart
+  - **When it heated** - map of days × hours with minutes of heating
+  - **Season** view since 1 September by month, from daily statistics
+- **New sensors `sensor.smart_heating_<zone>_hodiny_kurenia` and
+  `sensor.smart_heating_hodiny_kurenia_domu`** (diagnostic, hours, total
+  increasing): heating time with long-term statistics, so the audit card has
+  heating hours beyond the 10-15 days of state history.
+
 ## 2026.12.03b2 (beta)
 - **Floor temperature in attributes changes at most every 5 minutes** (at once
   on a jump of 1 °C or when the sensor drops out or returns). Thermostats report

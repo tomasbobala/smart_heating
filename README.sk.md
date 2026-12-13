@@ -786,6 +786,7 @@ nastavení (Options Flow).
 | `switch..._vyuzi_fve_prebytok` | zapnutie/vypnutie využitia FVE prebytku (kúrenie) |
 | `button..._boost` | okamžité spustenie Boostu |
 | `binary_sensor.smart_heating_<id>_v_chode` | zapnutý, keď zóna reálne kúri alebo chladí (atribút `action`: heating / cooling / idle / off) — lacná história pre prehľadovú kartu, použiteľný aj v `history_stats` |
+| `sensor.smart_heating_<id>_hodiny_kurenia` | súčet hodín, keď zóna kúrila (diagnostika); z jeho dlhodobých štatistík má karta Audit čas kúrenia za mesiace a sezónu. `sensor.smart_heating_hodiny_kurenia_domu` = aspoň jedna zóna kúrila |
 | `sensor..._stav` | diagnostický dôvod aktuálneho rozhodnutia + atribúty (`heating_allowed`, `season`, `release_control`, `zdroj_kurenia`, `tariff_blocked`, `floor_override`, `krb_override`, `emergency_active`, `pv_active`, `boost_active`, `outdoor_temperature`, `cold_outdoor_active`, a pre prehľadovú kartu `outdoor_entity`, `presence_entities`, `manual_presence_entities`) |
 | `sensor..._ciel` | požadovaná teplota zóny (`state_class: measurement`, štatistiky pre graf 24 h na karte) |
 
@@ -879,28 +880,41 @@ grid_options:
 
 ### Karta Audit kúrenia — `custom:smart-heating-audit`
 
-Ako sa kúrilo za posledných **7 alebo 30 dní** (prepínač hore). Nepotrebuje
-žiadnu konfiguráciu:
+Ako sa kúrilo za posledných **7 alebo 30 dní** alebo za celú **sezónu** (od
+1. septembra) – prepínač hore. Nepotrebuje žiadnu konfiguráciu:
 
 - **Súhrn** – spotreba (a koľko z nej bolo z FVE), komfort (podiel času v cieli
-  alebo nad), čas kúrenia domu (aspoň jedna izba) a kWh na stupeňodeň
+  alebo nad), čas kúrenia domu (aspoň jedna izba) a kWh na stupeňodeň. Pri
+  spotrebe a kWh na stupeňodeň je zmena oproti predchádzajúcim 7 / 30 dňom
+  (sezóna: rovnaká časť minulej sezóny); kWh na stupeňodeň je porovnateľné aj
+  pri inom počasí
 - **Izby** – priemerná teplota, priemerný rozdiel oproti cieľu, podiel času viac
-  ako 0,5 °C pod cieľom, hodiny kúrenia, zapnutia za deň a kWh
-- **Spotreba po dňoch** – poskladaná po izbách; ťuknutím na deň sa ukáže detail
+  ako 0,5 °C pod cieľom, hodiny kúrenia, zapnutia za deň a kWh. **Ťuknutím na
+  izbu** sa otvorí jej detail: spotreba s priemernou teplotou a cieľom po dňoch,
+  hodiny kúrenia po dňoch a čo ju brzdilo
+- **Spotreba po dňoch / po mesiacoch** – poskladaná po izbách, prerušovaná
+  čiara = priemerná vonkajšia teplota; prejdením myšou alebo ťuknutím na stĺpec
+  sa ukáže spotreba izieb, vonkajšia teplota a čas kúrenia; ťuknutím na izbu
+  v legende ju skryješ alebo ukážeš
+- **Kedy sa kúrilo** – mapa dní × hodín, farba ukazuje minúty kúrenia v každej
+  hodine (dom alebo izba s otvoreným detailom)
 - **Čo brzdilo kúrenie** – podiel času, keď izby zastavil krb, tarifa, nikto
   doma, limit podlahy alebo Vypnuté / ručne
 - **Odporúčania** – napr. izba často pod cieľom, ktorú blokuje tarifa, izba,
   ktorá takmer nekúri, lebo má teplo z okolia, krátke cykly, najväčší
-  spotrebič, aktuálne poruchy
+  spotrebič, viac energie na stupeňodeň ako predtým, aktuálne poruchy
 
-Číta hodinové dlhodobé štatistiky a históriu stavov `binary_sensor.…_v_chode`
-a `sensor.…_stav` bez atribútov, najviac raz za 15 minút. Čas kúrenia a
-zapnutia pokrývajú len toľko dní, koľko drží história recordera (predvolene
-10 dní); karta to uvedie.
+Číta dlhodobé štatistiky (po hodinách, pre sezónu po dňoch) a históriu stavov
+`binary_sensor.…_v_chode` a `sensor.…_stav` bez atribútov, najviac raz za
+15 minút. Čas kúrenia berie zo senzorov `sensor.…_hodiny_kurenia`, ktorých
+štatistiky sa držia dlhodobo; kým ich nie je dosť, berie ho z histórie stavov,
+ktorá pokrýva len toľko dní, koľko drží recorder (predvolene 10 dní) – karta to
+uvedie. Sezóna neukazuje komfort, zapnutia ani čo brzdilo kúrenie (denné
+priemery by skryli ranné poklesy a história stavov tak ďaleko nesiaha).
 
 ```yaml
 type: custom:smart-heating-audit
-days: 7                        # voliteľné: 7 | 30
+days: 7                        # voliteľné: 7 | 30 | season
 zones: ["xxxxxxxx"]            # voliteľné, predvolene všetky zóny
 grid_options:
   columns: full

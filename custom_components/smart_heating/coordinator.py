@@ -182,6 +182,12 @@ def switch_entity_id(zone_id: str, key: str) -> str:
     return f"switch.smart_heating_{zone_id}_{key}"
 
 
+def shown(z: dict, key: str):
+    """Hodnota pre atributy entit: ustalena verzia z coordinatora (bez poskakovania), inak presna."""
+    sh = z.get("shown")
+    return sh[key] if sh and key in sh else z.get(key)
+
+
 def _minutes_since(now_t: dt_time, start_t: dt_time) -> int:
     """Minuty od start_t do now_t v ramci dna (zaporne = este nenastal)."""
     return (now_t.hour * 60 + now_t.minute) - (start_t.hour * 60 + start_t.minute)
@@ -245,6 +251,11 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._standby_store = Store(hass, 1, f"{DOMAIN}.standby.{entry.entry_id}")
         self._standby: dict[str, dict] = {}
         self._standby_at: datetime | None = None
+        # hodiny kurenia (kumulativne, senzory ..._hodiny_kurenia) - z nich su dlhodobe
+        # statistiky, takze karta Audit vie cas kurenia aj za mesiace (historia stavov
+        # sa drzi len ~10-15 dni). Kluc "_dom" = aspon jedna zona kurila.
+        self._heat_hours: dict[str, float] = {}
+        self._heat_hours_at: datetime | None = None
         # tyzdenny report: pocet novych poruch v aktualnom tyzdni (prezije restart)
         self._weekly_store = Store(hass, 1, f"{DOMAIN}.weekly.{entry.entry_id}")
         self._weekly: dict = {"week": None, "faults": {}}
@@ -284,20 +295,29 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
     def _t(self, key: str, **kwargs) -> str:
         return i18n.t(self._lang, key, **kwargs)
 
-    def _shown_floor(self, zone_id: str, value):
-        """Teplota podlahy pre atributy entit (nie pre rozhodovanie - to pouziva presnu
-        hodnotu). Meni sa najviac raz za FLOOR_SHOWN_INTERVAL, hned len pri skoku
-        o FLOOR_SHOWN_JUMP alebo pri vypadku / navrate senzora."""
-        rt = self._rt(zone_id)
+    def _shown(self, zone_id: str, key: str, value, jump: float, trend: bool = False):
+        """Hodnota pre atributy entit (nie pre rozhodovanie - to pouziva presnu hodnotu).
+        Senzory casto skacu medzi dvoma hodnotami (22,5 <-> 23 °C) a kazda zmena atributu
+        je novy riadok v recorderi. Hodnota sa preto meni najviac raz za
+        FLOOR_SHOWN_INTERVAL; hned len pri skoku aspon o `jump`, pri vypadku / navrate
+        senzora a s `trend` aj pri pohybe dalej (nie spat na predchadzajucu hodnotu)."""
+        st = self._rt(zone_id).setdefault("shown", {}).setdefault(key, {})
         now = dt_util.utcnow()
-        shown, at = rt.get("floor_shown"), rt.get("floor_shown_at")
-        if (value is None or shown is None or at is None
-                or abs(value - shown) >= FLOOR_SHOWN_JUMP or now - at >= FLOOR_SHOWN_INTERVAL):
-            if value != shown or at is None:
-                rt["floor_shown_at"] = now
-            rt["floor_shown"] = value
+        shown, at, prev = st.get("v"), st.get("at"), st.get("prev")
+        try:
+            delta = abs(float(value) - float(shown))
+        except (TypeError, ValueError):
+            delta = None
+        if value == shown and at is not None:
+            return shown
+        if (delta is None or at is None or delta >= jump or now - at >= FLOOR_SHOWN_INTERVAL
+                or (trend and value != prev)):
+            st.update(v=value, at=now, prev=shown)
             return value
         return shown
+
+    def _shown_floor(self, zone_id: str, value):
+        return self._shown(zone_id, "floor_temperature", value, FLOOR_SHOWN_JUMP)
 
     def _rt(self, zone_id: str) -> dict:
         return self._runtime.setdefault(
@@ -1034,6 +1054,13 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                     zdata.setdefault(key, prev[key])
             zdata["warmup_rate"], zdata["warmup_count"] = self._warmup_summary(zone_id)
             zdata.update(self._humidity_info(zone_id, self.zones[zone_id], zdata, outdoor, outdoor_rh))
+            # hodnoty pre atributy entit - bez poskakovania (menej riadkov v recorderi)
+            zdata["shown"] = {
+                key: self._shown(zone_id, key, zdata.get(key), jump, trend=key == "current_temperature")
+                for key, jump in (("current_temperature", 1.0), ("floor_temperature", FLOOR_SHOWN_JUMP),
+                                  ("outdoor_temperature", 1.0), ("felt_temperature", 1.0),
+                                  ("dew_point", 1.0), ("humidity", 5.0))
+            }
             self._eco_adjust(zone_id, zdata, tariff_ok)
 
         self._process_global_notifications(tariff_ok, holiday_active, zones_data)
@@ -1499,7 +1526,6 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "target_temperature": target,
             "device_mode": device_mode,
             "floor_temperature": floor_temp,
-            "floor_temperature_shown": self._shown_floor(zone_id, floor_temp),
             "floor_min": floor_min,
             "floor_max": floor_max,
             "outdoor_temperature": outdoor,
@@ -1616,7 +1642,6 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "target_temperature": target,
             "device_mode": device_mode,
             "floor_temperature": floor_temp,
-            "floor_temperature_shown": self._shown_floor(zone_id, floor_temp),
             "floor_min": floor_min,
             "floor_max": floor_max,
             "outdoor_temperature": None,
@@ -2465,6 +2490,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
         self._accumulate_pv_energy()
         self._accumulate_house_energy()
         self._accumulate_standby()
+        self._accumulate_heat_hours()
         meters = {}
         for zone in self.zones.values():
             for src in self._zone_sources(zone):
@@ -2524,6 +2550,40 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
                     changed = True
         if changed:
             self._standby_store.async_delay_save(lambda: self._standby, 300)
+
+    @staticmethod
+    def _zone_heating(zdata: dict) -> bool:
+        """Zona realne kuri - ta ista logika ako binary_sensor v_chode (len kurenie)."""
+        actual = zdata.get("actual_action")
+        if actual is not None:
+            return actual == "heating"
+        return zdata.get("device_mode") == "heat"
+
+    def _accumulate_heat_hours(self) -> None:
+        """Kazdych 30 s pripocita cas kurenia kazdej zony a domu (aspon jedna zona)."""
+        now = dt_util.utcnow()
+        last, self._heat_hours_at = self._heat_hours_at, now
+        if last is None or not isinstance(self.data, dict):
+            return
+        hours = (now - last).total_seconds() / 3600
+        if hours <= 0 or hours > 0.25:     # po vypadku neodhadujeme dlhe useky
+            return
+        any_on = False
+        for zone_id, zdata in self.data.get("zones", {}).items():
+            if self._zone_heating(zdata):
+                any_on = True
+                self._heat_hours[zone_id] = self._heat_hours.get(zone_id, 0.0) + hours
+        if any_on:
+            self._heat_hours["_dom"] = self._heat_hours.get("_dom", 0.0) + hours
+
+    def heat_hours(self, key: str) -> float:
+        return self._heat_hours.get(key, 0.0)
+
+    def restore_heat_hours(self, key: str, value) -> None:
+        try:
+            self._heat_hours[key] = max(self._heat_hours.get(key, 0.0), float(value))
+        except (TypeError, ValueError):
+            pass
 
     def standby_kwh_today(self, zone_id: str) -> float | None:
         rec = self._standby.get(zone_id)
