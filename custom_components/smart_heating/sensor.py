@@ -128,7 +128,7 @@ class ZoneReasonSensor(_FastUpdateMixin, CoordinatorEntity[SmartHeatingCoordinat
             "zone_id": self._zone_id,
             "season": z["season"],
             "release_control": z["release_control"],
-            "floor_temperature": z["floor_temperature"],
+            "floor_temperature": z.get("floor_temperature_shown", z["floor_temperature"]),
             "outdoor_temperature": z["outdoor_temperature"],
             "cold_outdoor_active": z["cold_outdoor_active"],
             "floor_override": z["floor_override"],

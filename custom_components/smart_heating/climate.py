@@ -145,7 +145,7 @@ class SmartHeatingZoneClimate(CoordinatorEntity[SmartHeatingCoordinator], Climat
             "sezona": z["season"],
             "aktivny_podrezim": z["effective_mode"],
             "zone_type": z["zone_type"],
-            "teplota_podlahy": z["floor_temperature"],
+            "teplota_podlahy": z.get("floor_temperature_shown", z["floor_temperature"]),
             "vonkajsia_teplota": z["outdoor_temperature"],
             "zdroj_kurenia": z.get("heat_source"),
             "boost_aktivny": z["boost_active"],

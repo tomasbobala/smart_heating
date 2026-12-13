@@ -111,3 +111,21 @@ def test_jumpy_temperatures_not_recorded():
         <= ZoneReasonSensor._unrecorded_attributes
     # karta "Kurenie dnes" bez binarnych senzorov cita z historie termostatu hvac_action
     assert "hvac_action" not in SmartHeatingZoneClimate._unrecorded_attributes
+
+
+def test_shown_floor_temperature_changes_at_most_every_5_min(hass):
+    """Termostat hlasi podlahu 27,5 <-> 28 kazdych par sekund; atribut (a tym riadok
+    v recorderi) sa smie zmenit najviac raz za 5 min, pri skoku o 1 °C hned."""
+    c = _coord(hass)
+    t = dt_util.utcnow()
+    seen = []
+    with patch.object(dt_util, "utcnow") as now:
+        for i in range(120):                       # 1 hodina, hlasenie kazdych 30 s
+            now.return_value = t + timedelta(seconds=30 * i)
+            seen.append(c._shown_floor("z1", 27.5 if i % 2 else 28.0))
+        changes = sum(1 for a, b in zip(seen, seen[1:]) if a != b)
+        assert changes <= 12, changes
+        now.return_value = t + timedelta(seconds=30 * 120 + 5)
+        assert c._shown_floor("z1", 30.5) == 30.5          # skok >= 1 °C hned
+        assert c._shown_floor("z1", None) is None          # vypadok senzora hned
+        assert c._shown_floor("z1", 29.0) == 29.0          # navrat senzora hned

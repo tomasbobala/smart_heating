@@ -134,6 +134,10 @@ DIAG_SLOW_GAP = 1.0                              # °C pod cielom, od ktorych sa
 DIAG_AIR_RANGE = (-20.0, 50.0)                   # mimo = nezmyselna hodnota
 DIAG_FLOOR_RANGE = (-10.0, 45.0)
 FLOOR_SENSOR_GRACE = timedelta(minutes=10)      # senzor podlahy nedostupny tak dlho -> podlahovka stop
+# Teplota podlahy v atributoch (len zobrazenie): termostaty ju hlasia aj 100x za hodinu,
+# casto skace medzi dvoma hodnotami, a kazda zmena atributu = novy riadok v recorderi.
+FLOOR_SHOWN_INTERVAL = timedelta(minutes=5)     # najcastejsie raz za 5 min ...
+FLOOR_SHOWN_JUMP = 1.0                          # ... alebo hned pri zmene aspon o 1 °C
 
 # Logovanie nabehov (zaklad pre buduce adaptivne predkurenie)
 WARMUP_MIN_GAP = 0.5        # nabeh sa zacne logovat, ked chyba aspon tolko °C
@@ -279,6 +283,21 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
     def _t(self, key: str, **kwargs) -> str:
         return i18n.t(self._lang, key, **kwargs)
+
+    def _shown_floor(self, zone_id: str, value):
+        """Teplota podlahy pre atributy entit (nie pre rozhodovanie - to pouziva presnu
+        hodnotu). Meni sa najviac raz za FLOOR_SHOWN_INTERVAL, hned len pri skoku
+        o FLOOR_SHOWN_JUMP alebo pri vypadku / navrate senzora."""
+        rt = self._rt(zone_id)
+        now = dt_util.utcnow()
+        shown, at = rt.get("floor_shown"), rt.get("floor_shown_at")
+        if (value is None or shown is None or at is None
+                or abs(value - shown) >= FLOOR_SHOWN_JUMP or now - at >= FLOOR_SHOWN_INTERVAL):
+            if value != shown or at is None:
+                rt["floor_shown_at"] = now
+            rt["floor_shown"] = value
+            return value
+        return shown
 
     def _rt(self, zone_id: str) -> dict:
         return self._runtime.setdefault(
@@ -1480,6 +1499,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "target_temperature": target,
             "device_mode": device_mode,
             "floor_temperature": floor_temp,
+            "floor_temperature_shown": self._shown_floor(zone_id, floor_temp),
             "floor_min": floor_min,
             "floor_max": floor_max,
             "outdoor_temperature": outdoor,
@@ -1596,6 +1616,7 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
             "target_temperature": target,
             "device_mode": device_mode,
             "floor_temperature": floor_temp,
+            "floor_temperature_shown": self._shown_floor(zone_id, floor_temp),
             "floor_min": floor_min,
             "floor_max": floor_max,
             "outdoor_temperature": None,

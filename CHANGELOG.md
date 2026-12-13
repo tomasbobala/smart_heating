@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.03b2 (beta)
+- **Floor temperature in attributes changes at most every 5 minutes** (at once
+  on a jump of 1 °C or when the sensor drops out or returns). Thermostats report
+  the floor up to 100 times an hour, often jumping between two values, and the
+  recorder writes a new state row for every attribute change - even for
+  attributes it does not store. Floor protection and diagnostics still use the
+  exact value. In 2026.12.03b1 only the content of those rows got smaller.
+
 ## 2026.12.03b1 (beta)
 New **Heating audit** card and fixes found in an audit of a week of real data.
 - **Audit card** (`custom:smart-heating-audit`, "Smart Heating – audit" in the
@@ -12,11 +20,8 @@ New **Heating audit** card and fixes found in an audit of a week of real data.
   heating back (fireplace, tariff, nobody home, floor limit, off / manual);
   and recommendations. Light queries only: hourly statistics and state history
   without attributes, every 15 min.
-- **Far fewer database writes.** The floor temperature jumps between two values
-  up to 100 times an hour, and every change wrote the whole zone thermostat and
-  status row to the recorder (about 4,000 rows a day per zone). The floor,
-  outdoor and felt temperature, humidity, dew point and the reason are no longer
-  recorded as attributes of `climate.smart_heating_*` and `sensor.…_stav`; their
+- **Smaller database rows.** The floor, outdoor and felt temperature, humidity,
+  dew point and the reason are no longer recorded as attributes of `climate.smart_heating_*` and `sensor.…_stav`; their
   history stays in the source sensors.
 - **Dynamic pre-heat reason no longer flickers.** It showed "57 / 69 / 0 min
   ahead" in turn as the temperature moved by 0.5 °C. It now keeps the lead from
