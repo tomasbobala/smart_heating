@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.03b4 (beta)
+- **Cards use less battery on phones.**
+  - When the HA app or browser tab is in the background, cards no longer redraw
+    or load history; they catch up once when shown again.
+  - Power readings redraw the consumption row at most every 10 seconds.
+  - The overview card looks up zones once per update instead of about ten
+    times over all entities in HA.
+  - The heating / cooling icon pulses 3 times after a change instead of
+    forever.
+- **Heating hours no longer count idle zones for a moment after a restart.**
+  Only zones whose devices actually heat are counted.
+
 ## 2026.12.03b3 (beta)
 - **Room temperature, outdoor and felt temperature, humidity and dew point in
   entity attributes no longer flicker.** Thermostats measure in 0.5 °C steps and

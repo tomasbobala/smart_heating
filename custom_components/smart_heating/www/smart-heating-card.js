@@ -28,7 +28,7 @@
  *       entities: [person.a, person.b]
  */
 
-const CARD_VERSION = "2026.12.03b3";
+const CARD_VERSION = "2026.12.03b4";
 
 const MODES = ["Auto", "Den", "Noc", "Min", "Mraz", "Vypnute"];
 const QUICK_MODES = ["Auto", "Den", "Noc", "Min"];
@@ -521,6 +521,56 @@ function watchWidth(el, maxSteps, minSteps = [], onResize = null) {
   return ro;
 }
 
+// --- Setrenie baterie na mobile -------------------------------------------------
+// Ked je aplikacia / karta prehliadaca na pozadi, HA dalej posiela zmeny stavov.
+// Karty ich vtedy nespracuvaju (ziadne prekreslovanie ani dotazy na historiu) -
+// len si zapamataju posledny hass a spracuju ho raz, ked sa stranka znova zobrazi.
+const HIDDEN_CARDS = new Set();
+
+function pageHidden() {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+/** true = stranka je skryta, hass sa odlozil na neskor (setter ma hned skoncit). */
+function deferWhileHidden(card, hass) {
+  if (!pageHidden()) return false;
+  card._pendingHass = hass;
+  HIDDEN_CARDS.add(card);
+  return true;
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("visibilitychange", () => {
+    if (pageHidden()) return;
+    for (const card of [...HIDDEN_CARDS]) {
+      HIDDEN_CARDS.delete(card);
+      const h = card._pendingHass;
+      card._pendingHass = null;
+      if (h) card.hass = h;
+    }
+  });
+}
+
+/** Rychlo sa meniace senzory (prikon) prekresluju svoj riadok najviac raz za `ms`;
+ * posledna hodnota sa dokresli po uplynuti intervalu. */
+function throttleRender(obj, key, ms, fn) {
+  const now = Date.now();
+  const last = obj[key] || 0;
+  if (now - last >= ms) {
+    obj[key] = now;
+    fn();
+    return;
+  }
+  if (obj[key + "Timer"]) return;
+  obj[key + "Timer"] = setTimeout(() => {
+    obj[key + "Timer"] = null;
+    obj[key] = Date.now();
+    fn();
+  }, ms - (now - last));
+}
+
+const POWER_RENDER_MS = 10 * 1000;
+
 const OVERVIEW_REFRESH_MS = 10 * 60 * 1000;
 const DELTA_OK = 0.5;
 const DAY_MS = 24 * 3600 * 1000;
@@ -978,16 +1028,26 @@ function eid(zoneId, domain, key) {
   return `${domain}.smart_heating_${zoneId}${key ? "_" + key : ""}`;
 }
 
+// Vysledok findZones pre kazdy objekt hass.states (HA ho pri zmene vymeni za novy).
+// Prehladovka sa pyta na zony aj 10x pri jednej zmene stavu - bez cache by vzdy
+// presla vsetky entity v HA (tisice) a na mobile by to zbytocne zralo bateriu.
+const ZONES_CACHE = new WeakMap();
+
 function findZones(hass) {
+  const states = hass.states;
+  const cached = states && typeof states === "object" ? ZONES_CACHE.get(states) : null;
+  if (cached) return cached.map((z) => ({ ...z }));
   const zones = [];
-  for (const entityId of Object.keys(hass.states)) {
+  for (const entityId in states) {
+    if (!entityId.startsWith("climate.smart_heating_")) continue;
     const m = entityId.match(/^climate\.smart_heating_([a-f0-9]+)$/);
     if (m) {
-      const state = hass.states[entityId];
+      const state = states[entityId];
       zones.push({ zone_id: m[1], name: state.attributes.friendly_name || m[1] });
     }
   }
   zones.sort((a, b) => a.name.localeCompare(b.name));
+  if (states && typeof states === "object") ZONES_CACHE.set(states, zones.map((z) => ({ ...z })));
   return zones;
 }
 
@@ -1125,6 +1185,7 @@ class SmartHeatingCard extends HTMLElement {
   }
 
   set hass(hass) {
+    if (deferWhileHidden(this, hass)) return;
     const prevHass = this._hass;
     this._hass = hass;
     if (!this._built) {
@@ -1136,7 +1197,7 @@ class SmartHeatingCard extends HTMLElement {
       if (!relevantChanged) {
         // prikon sa meni casto - prekresli len riadok spotreby, nie celu kartu
         if (this._consIds("power_entities").some((id) => hass.states[id] !== prevHass.states[id])) {
-          this._renderConsumption();
+          throttleRender(this, "_powerAt", POWER_RENDER_MS, () => this._renderConsumption());
         }
         // zariadenia (termostat, klima, rele) - prekresli len ich riadky
         if (this._devIds().some((id) => hass.states[id] !== prevHass.states[id])) this._renderDevices();
@@ -1401,7 +1462,9 @@ class SmartHeatingCard extends HTMLElement {
       .sh-pill.heat { background: rgba(255,138,61,0.16); color: var(--sh-heat); }
       .sh-pill.cool { background: rgba(79,163,255,0.16); color: var(--sh-cool); }
       .sh-pill.off { opacity: .7; }
-      .sh-pill.heat svg, .sh-pill.cool svg { animation: sh-pulse 1.6s ease-in-out infinite; }
+      /* 3 pulzy po zmene stavu, nie nekonecne - nekonecna animacia na 6 kartach drzi
+         mobil v neustalom prekreslovani a vybija bateriu */
+      .sh-pill.heat svg, .sh-pill.cool svg { animation: sh-pulse 1.6s ease-in-out 3; }
       @keyframes sh-pulse { 50% { opacity: .35; } }
 
       .sh-mid { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; margin: 12px 0 2px; }
@@ -2647,6 +2710,7 @@ class SmartHeatingOverview extends HTMLElement {
   }
 
   set hass(hass) {
+    if (deferWhileHidden(this, hass)) return;
     const prev = this._hass;
     this._hass = hass;
     if (prev && prev.language === hass.language) {
@@ -2654,7 +2718,9 @@ class SmartHeatingOverview extends HTMLElement {
       if (!changed) {
         // prikon sa meni casto - prekresli len suhrn
         if (this._allCons("power_entities").some((id) => hass.states[id] !== prev.states[id]) && this.querySelector(".sho-sum")) {
-          this._renderSummary(this._zoneData());
+          throttleRender(this, "_powerAt", POWER_RENDER_MS, () => {
+            if (this.querySelector(".sho-sum")) this._renderSummary(this._zoneData());
+          });
         }
         // vonkajsia vlhkost / tlak - prekresli len blok Vonku
         const outIds = [...this._zoneEntities("outdoor_humidity_entity"), ...this._zoneEntities("outdoor_pressure_entity")];
@@ -4723,6 +4789,7 @@ class SmartHeatingAudit extends HTMLElement {
   }
 
   set hass(hass) {
+    if (deferWhileHidden(this, hass)) return;
     const first = !this._hass;
     this._hass = hass;
     if (first || !this.querySelector(".sha-root")) this._render();

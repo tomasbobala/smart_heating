@@ -175,7 +175,7 @@ def test_heat_hours_accumulate_per_zone_and_house(hass):
             now.return_value = t + timedelta(seconds=30 * i)
             c._accumulate_heat_hours()
         assert abs(c.heat_hours("a") - 1.0) < 1e-6
-        assert abs(c.heat_hours("c") - 1.0) < 1e-6
+        assert c.heat_hours("c") == 0          # len odhad z rezimu (po starte) - nerata sa
         assert c.heat_hours("b") == 0 and c.heat_hours("d") == 0
         assert abs(c.heat_hours("_dom") - 1.0) < 1e-6      # dve zony naraz = stale 1 h domu
         now.return_value = t + timedelta(hours=3)          # vypadok 2 h

@@ -2991,3 +2991,76 @@ test("audit card: room details on tap, heating map, previous-period delta and th
   assert.match(card.textContent, /Spotreba po mesiacoch/);
   assert.strictEqual(card.querySelector(".sha-hm"), null);
 });
+
+// ------------------------------------------------------------ setrenie baterie
+
+function setVisibility(document, state) {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new document.defaultView.Event("visibilitychange"));
+}
+
+test("battery: hidden page defers hass updates and applies the latest one when shown", async () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID, language: "sk" });
+  const { hass } = consHass();
+  card.hass = hass;
+  document.body.appendChild(card);
+  await new Promise((r) => setTimeout(r, 15));
+  let full = 0;
+  const orig = card._updateContent.bind(card);
+  card._updateContent = () => { full += 1; orig(); };
+  setVisibility(document, "hidden");
+  const sid = `sensor.smart_heating_${ZONE_ID}_teplota`;
+  const h2 = { ...hass, states: { ...hass.states, [sid]: { state: "19.0", attributes: {} } } };
+  const h3 = { ...hass, states: { ...h2.states, [sid]: { state: "19.5", attributes: {} } } };
+  card.hass = h2;
+  card.hass = h3;
+  assert.strictEqual(full, 0);                        // na pozadi sa nic neprekresluje
+  assert.strictEqual(card._hass, hass);
+  setVisibility(document, "visible");
+  assert.strictEqual(full, 1);                        // po zobrazeni raz, s poslednym stavom
+  assert.strictEqual(card._hass, h3);
+});
+
+test("battery: power-only changes redraw the consumption row at most once per interval", async () => {
+  const { CardClass, document } = loadCard();
+  const card = new CardClass();
+  card.setConfig({ zone_id: ZONE_ID, language: "sk" });
+  const { hass } = consHass();
+  card.hass = hass;
+  document.body.appendChild(card);
+  await new Promise((r) => setTimeout(r, 15));
+  let n = 0;
+  const orig = card._renderConsumption.bind(card);
+  card._renderConsumption = () => { n += 1; orig(); };
+  let h = hass;
+  for (const w of ["100", "200", "300"]) {
+    h = { ...h, states: { ...h.states, "sensor.podlaha_power": { state: w, attributes: { unit_of_measurement: "W" } } } };
+    card.hass = h;
+  }
+  assert.strictEqual(n, 1);                           // prva zmena hned, dalsie cakaju
+  assert.ok(card._powerAtTimer);                      // posledna hodnota sa dokresli neskor
+  clearTimeout(card._powerAtTimer);
+});
+
+test("battery: zones are scanned once per hass.states object", () => {
+  const { window } = loadCard();
+  let reads = 0;
+  const states = new Proxy({ "climate.smart_heating_aaa11111": { attributes: { friendly_name: "A" } }, "light.x": {} }, {
+    ownKeys(t) { reads += 1; return Reflect.ownKeys(t); },
+  });
+  const hass = { states };
+  const a = window.findZones(hass);
+  const b = window.findZones(hass);
+  assert.strictEqual(reads, 1);
+  assert.deepStrictEqual(Array.from(b, (z) => z.zone_id), ["aaa11111"]);
+  a[0].name = "zmena";                                // volajuci nepokazi cache
+  assert.strictEqual(window.findZones(hass)[0].name, "A");
+  assert.strictEqual(window.findZones({ states: { ...states, "climate.smart_heating_bbb22222": { attributes: { friendly_name: "B" } } } }).length, 2);
+});
+
+test("battery: heating pill pulses a few times, not forever", () => {
+  assert.match(CARD_SRC, /\.sh-pill\.heat svg, \.sh-pill\.cool svg \{ animation: sh-pulse 1\.6s ease-in-out 3; \}/);
+  assert.doesNotMatch(CARD_SRC, /animation:[^;]*infinite/);
+});

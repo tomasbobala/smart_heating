@@ -2553,11 +2553,10 @@ class SmartHeatingCoordinator(DataUpdateCoordinator):
 
     @staticmethod
     def _zone_heating(zdata: dict) -> bool:
-        """Zona realne kuri - ta ista logika ako binary_sensor v_chode (len kurenie)."""
-        actual = zdata.get("actual_action")
-        if actual is not None:
-            return actual == "heating"
-        return zdata.get("device_mode") == "heat"
+        """Zona realne kuri - len potvrdeny stav zariadenia. Odhad z povoleneho rezimu
+        (tesne po starte, kym nie je znamy skutocny stav) sa do hodin nerata - inak by
+        kazdy restart pripocital kazdej zone kurenie."""
+        return zdata.get("actual_action") == "heating"
 
     def _accumulate_heat_hours(self) -> None:
         """Kazdych 30 s pripocita cas kurenia kazdej zony a domu (aspon jedna zona)."""
