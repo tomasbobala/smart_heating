@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026.12.03b5 (beta)
+- **The Audit card is merged into Statistics on the overview card.** Most of
+  its numbers were already there. For 7 / 30 days the Statistics panel now also
+  shows comfort and heating time, a **By source / By room** switch for the
+  chart (by room: outdoor temperature line, hover details, hide / show rooms),
+  **Rooms and comfort** with room details, **When it heated**, and **What held
+  heating back** (the audit's recommendations are dropped). New **Season** period since
+  1 September by month. The audit loads only when the panel is opened or the
+  period is switched, not every 15 minutes.
+- **Fix: Statistics for 7 / 30 days counted the first day twice.** Home
+  Assistant returns the day starting at the end of the previous-period query
+  too, so the first day and the total were too high (e.g. 119 instead of
+  103 kWh for 7 days).
+- **The `custom:smart-heating-audit` card is removed.** Remove it from your
+  dashboard (otherwise Home Assistant shows "Custom element doesn't exist").
+
 ## 2026.12.03b4 (beta)
 - **Cards use less battery on phones.**
   - When the HA app or browser tab is in the background, cards no longer redraw
